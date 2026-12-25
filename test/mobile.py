@@ -31,14 +31,9 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as driver:
     page.route("http://localhost/**", serve)
     page.route("https://example.test/speech.wav", lambda r: r.fulfill(
         path=speech, headers={"Access-Control-Allow-Origin":"*"}))
-    if os.getenv('SPEECH_CACHE'):
-        root = Path(os.environ['SPEECH_CACHE'])
-        page.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(
-            path=root / 'node_modules/@huggingface/transformers/dist' / r.request.url.split('/')[-1],
-            headers={"Access-Control-Allow-Origin":"*"}))
-        page.route("https://huggingface.co/**", lambda r: r.fulfill(
-            path=root / 'models/Xenova/whisper-tiny' / r.request.url.split('/main/')[-1],
-            headers={"Access-Control-Allow-Origin":"*"}))
+    if os.getenv("SPEECH_CACHE"):
+        from model_cache import use_cache
+        use_cache(page, os.environ["SPEECH_CACHE"], "Xenova/whisper-tiny")
     page.goto("http://localhost/")
     page.fill("#locale","en-US")
     page.fill("#url","https://www.sverigesradio.se/poddar/meny")

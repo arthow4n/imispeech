@@ -30,7 +30,7 @@ export async function recognize(blob, locale, progress) {
     }
   }
   const id = ++next
-  const timeout = setTimeout(() => reset('Speech processing timed out.'), 240000)
+  const timeout = setTimeout(() => reset('Speech processing timed out.'), 420000)
   return new Promise((resolve,reject) => {
     pending.set(id, {resolve,reject,progress})
     worker.postMessage({id,audio,language}, [audio.buffer])

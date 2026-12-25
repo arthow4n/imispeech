@@ -16,11 +16,11 @@ Serve the portable interface with Python 3 and open [localhost](http://127.0.0.1
 python3 -m http.server 3000 --bind 127.0.0.1 --directory app
 ```
 
-The optional Worker built with `node hosting/build.mjs` serves the same files and a bounded, fixed Meny RSS endpoint at `/meny`. Static hosting alone requires publisher cross-origin support. Audio downloads always go directly from the browser to the host. If blocked, select a local file. The browser decodes a full episode in memory at 16 kHz and uses the first channel. Long files can exceed phone memory.
+The optional Worker built with `node hosting/build.mjs` serves the same files and a bounded, fixed Meny RSS endpoint at `/meny`. Static hosting alone requires publisher cross-origin support. Audio downloads always go directly from the browser to the host. The sampled Meny enclosures did not advertise cross-origin access in HEAD responses. If import fails, use the publisher link to listen, choose a permitted local file or try the Swedish samples. The browser decodes a full episode in memory at 16 kHz and uses the first channel. Long files can exceed phone memory.
 
 ## Speech and privacy
 
-The browser loads Transformers.js and WebAssembly from jsDelivr and quantized multilingual Whisper Tiny from Hugging Face (about 65 MB on first use). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
+The browser loads Transformers.js and WebAssembly from jsDelivr and quantized Whisper weights from Hugging Face. Swedish uses [KB-Whisper Tiny](https://huggingface.co/onnx-community/kb-whisper-tiny-ONNX) from the National Library of Sweden (about 150 MB on first use including the runtime). Other languages use multilingual Whisper Tiny (about 65 MB). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
 
 See [AGENTS.md](AGENTS.md) for checks and repository workflow.
 

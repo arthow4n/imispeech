@@ -106,11 +106,13 @@ record.onclick = async () => {
     const limit = setTimeout(stopRecording, 60000)
     controls('record')
     mic.textContent = 'Recording locally • stops after 60 seconds'
-  } catch {
+  } catch (error) {
     stream?.getTracks().forEach(track => track.stop())
     recorder = null
     controls()
-    mic.textContent = 'Could not record. Check microphone permission and try again.'
+    mic.textContent = error.name === 'NotAllowedError'
+      ? 'Microphone access blocked. Allow this site to use the microphone and try again.'
+      : 'Could not record. Check your microphone and try again.'
   }
 }
 
@@ -214,6 +216,8 @@ function showClips(samples, rate, clips) {
 
 async function importEpisode(file, episode) {
   controls('loading')
+  const publisher = $('#publisher')
+  publisher.hidden = true
   try {
     let captions = ''
     if (!file) {
@@ -248,7 +252,16 @@ async function importEpisode(file, episode) {
   } catch {
     progress.textContent = file ? 'Cannot read this audio. Try a shorter MP3 or WAV file.' :
       'The host could not provide audio here. Choose a downloaded file instead.'
-    if (!file) $('#fallback').open = true
+    if (!file) {
+      $('#fallback').open = true
+      if (/^https:\/\/www\.sverigesradio\.se\/avsnitt\//.test(episode.link)) {
+        publisher.href = episode.link
+        publisher.hidden = false
+        progress.textContent = 'This episode could not be imported here. Listen on Sveriges Radio, choose a local file or try a Swedish sample.'
+        results.replaceChildren()
+      }
+      progress.scrollIntoView({block:'center'})
+    }
   } finally {
     controls()
   }
@@ -260,6 +273,7 @@ $('#file').onchange = event => {
 }
 $('#starter').onclick = async () => {
   controls('loading')
+  $('#publisher').hidden = true
   try {
     const {samples} = await import('./samples.mjs')
     locale.value = 'sv-SE'
@@ -280,6 +294,7 @@ $('#starter').onclick = async () => {
 const results = $('#episodes')
 $('#download').onclick = async () => {
   results.replaceChildren()
+  $('#publisher').hidden = true
   controls('loading')
   try {
     const source = route($('#url').value.trim() || 'https://www.sverigesradio.se/poddar/meny')
@@ -297,8 +312,7 @@ $('#download').onclick = async () => {
     const match = source.path && items.find(item => item.link?.split('?')[0].endsWith(source.path))
     if (match) return await importEpisode(null,match)
     progress.textContent = (saved ? 'Showing a saved list. Newer episodes may be missing. ' : '') +
-      (source.path ? 'Episode not found. Choose another.' : 'Choose an episode.')
-    results.before(progress)
+      (source.path ? 'Episode not found. Choose another.' : 'Choose an episode. Some hosts block audio import.')
     for (const item of items) {
       const button = document.createElement('button')
       button.type = 'button'

@@ -17,12 +17,13 @@
   <input id="url" aria-label="Podcast link" type="url" placeholder="https://www.sverigesradio.se/poddar/meny">
   <button id="download" type="button">Find episodes</button>
   <button id="starter" type="button">Try a Swedish sample</button>
+  <p id="progress" role="status"></p>
+  <a id="publisher" rel="noreferrer noopener" target="_blank" hidden>Listen on Sveriges Radio</a>
   <div id="episodes"></div>
   <details id="fallback"><summary>Choose an audio file instead</summary>
     <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
   </details>
-  <p>Use audio you have permission to practice with. Speech stays on this device. First use downloads about 65 MB from jsDelivr and Hugging Face.</p>
-  <p id="progress" role="status"></p>
+  <p>Use audio you have permission to practice with. Speech stays on this device. First use downloads about 150 MB for Swedish or 65 MB for other languages from jsDelivr and Hugging Face.</p>
 </section>
 <section id="practice" hidden>
   <details id="picker"><summary>Change clip</summary>
