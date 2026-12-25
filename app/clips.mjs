@@ -67,3 +67,20 @@ export function wav(samples, rate, clip) {
   source.forEach((value, i) => bytes.setInt16(44 + 2*i, Math.max(-1, Math.min(1, value))*32767, true))
   return new Blob([bytes], {type:'audio/wav'})
 }
+
+// A short phrase with quiet edges is easier to loop. This cannot identify speakers.
+export function pauseBounded(samples, rate, clip) {
+  const duration = clip.end - clip.start
+  if (duration < 1.5 || duration > 7) return false
+  const start = Math.round(clip.start * rate)
+  const end = Math.round(clip.end * rate)
+  const width = Math.round(.08 * rate)
+  function power(a,b) {
+    let sum = 0
+    for (let i = a; i < b; i++) sum += samples[i] ** 2
+    return sum / (b-a)
+  }
+  const average = power(start,end)
+  return average > .00001 && power(start,start+width) < average * .05 &&
+    power(end-width,end) < average * .05
+}

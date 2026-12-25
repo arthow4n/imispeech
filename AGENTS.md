@@ -4,12 +4,13 @@ Use English for code, documentation and development instructions. Keep changes s
 
 ## Run and verify
 
-- Serve only `app/` with the README command. Static ES modules need no build or hosting SDK. Keep deployment configuration separate. Do not assume embedded frames allow recording, recognition or storage.
-- Run `node --test` with Node 22 or newer for segmentation, timestamps and localized comparison.
-- With the server running, run `python3 test/mobile.py` using Python with Playwright, Chromium and FFmpeg with the flite filter. The smoke test creates temporary synthetic speech and a fake microphone tone. It uses Chromium's actual media recorder, simulated URL responses and a stub recognizer. No speech provider is needed.
-- On a real phone, check permission denial and retry, playback, switching clips, and manual comparison. Only test actual live recognition with consent. Pixel hardware, third-party podcast hosts, recognition providers and Sites iframe capabilities remain unverified.
+- Serve the portable interface as described in README. Keep hosting-specific code in hosting/ and Site identity outside this repository. Run `node hosting/build.mjs` to generate dist/server/index.js.
+- Run `node --test` with Node 22 or newer for clipping, localized comparison, routing, timed captions and the feed adapter.
+- Run `python3 test/mobile.py` from the root with Playwright, Chromium and FFmpeg with flite. The test serves source files in memory, simulates RSS and an enclosure with synthetic speech, and uses real Chromium recording, replay and Whisper inference. No external audio is requested.
+- For offline model testing set SPEECH_CACHE to a directory containing node_modules/@huggingface/transformers/dist from 3.8.1 and models/Xenova/whisper-tiny with the upstream tokenizer, processor and config JSON files plus onnx/encoder_model_quantized.onnx and onnx/decoder_model_merged_quantized.onnx.
+- Verify microphone permission denial, retry and replay on a real phone when available. Test the authenticated deployment separately from the portable interface. Never assume embedded frames support recording, workers or storage.
 
-Keep the browser recognizer behind `app/speech.mjs`. Its input is a locale and callback. Keep recorded audio out of it. Keep `compare.mjs` and `clips.mjs` usable without the DOM. Avoid introducing grades or interpreting text differences as speech errors.
+Keep inference behind app/speech.mjs. Pass local blobs to the worker adapter, never to an external provider. Preserve automatic transcription from the same take and neutral comparisons. Keep compare.mjs and clips.mjs independent of the DOM.
 
 ## Repository workflow
 

@@ -1,29 +1,33 @@
 import { compare } from './compare.mjs'
-import { available, listen } from './speech.mjs'
+import { recognize } from './speech.mjs'
+import { episodes, route, cues } from './podcast.mjs'
 
 const $ = selector => document.querySelector(selector)
-const record = $('#record'), live = $('#live'), mic = $('#mic')
+const record = $('#record'), mic = $('#mic')
 const heard = $('#heard'), status = $('#status'), locale = $('#locale')
 const reference = $('#reference'), take = $('#take')
 const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 if (!canRecord) mic.textContent = 'Recording unavailable. Try HTTPS or localhost in a supported browser.'
-if (!available) $('#notice').textContent = 'Live recognition unavailable here. Enter a transcript below.'
-
 function language() {
   return Intl.getCanonicalLocales(locale.value.trim())[0]
 }
 
 function render() {
   $('table').hidden = true
+  $('#diff').textContent = ''
   const hint = $('#hint')
   let rows
   try {
-    rows = compare($('#expected').value, heard.value, language())
+    rows = compare($('#expected').textContent, heard.textContent, language())
   } catch (error) {
     hint.textContent = error.message.startsWith('Use up') ? error.message : 'Enter a valid language tag such as sv-SE.'
     return
   }
-  hint.textContent = rows.length ? '' : 'Enter expected words and a transcript to compare.'
+  hint.textContent = rows.length ? '' : 'Words appear here when both transcripts are ready.'
+  const differences = rows.filter(row => row[2] !== 'Same')
+  if (rows.length) $('#diff').textContent = differences.length
+    ? 'Reference / take · ' + differences.map(([a,b]) => (a ?? '—') + ' / ' + (b ?? '—')).join(' · ')
+    : 'Both transcripts contain the same words.'
   $('tbody').replaceChildren()
   for (const row of rows) {
     const tr = $('tbody').insertRow()
@@ -33,13 +37,6 @@ function render() {
   $('table').hidden = !rows.length
 }
 
-function manual() {
-  $('#source').textContent = 'Manual transcript'
-  status.textContent = ''
-  render()
-}
-heard.oninput = manual
-$('#expected').oninput = locale.oninput = render
 render()
 
 function attach(player, blob) {
@@ -55,23 +52,20 @@ take.onerror = () => { mic.textContent = 'This recording could not be played.' }
 function controls(mode) {
   $("#clips").inert = $("#file").disabled = $("#download").disabled = Boolean(mode)
   const busy = Boolean(mode)
-  $('#expected').disabled = mode === 'loading'
+  $('#episodes').inert = $('#starter').disabled = busy
   if (busy) {
     reference.pause()
     take.pause()
   }
   reference.controls = take.controls = !busy
-  record.disabled = !canRecord || (busy && mode !== 'record')
-  live.disabled = !available || (busy && mode !== 'live')
-  locale.disabled = mode === 'live'
-  heard.disabled = mode === 'live' || mode === 'loading'
-  record.textContent = mode === 'record' ? 'Stop recording' : 'Record locally'
+  record.disabled = !canRecord || !selected || (busy && mode !== 'record')
+  locale.disabled = busy
+  record.textContent = mode === 'record' ? 'Stop recording' : recording ? 'Try again' : 'Record locally'
   record.classList.toggle('active', mode === 'record')
-  live.textContent = mode === 'live' ? 'Cancel recognition' : 'Start live recognition'
 }
-controls()
 
-let recorder, cancel
+let selected, recording, recorder
+controls()
 function stopRecording() {
   if (recorder?.state === 'recording') {
     controls('saving')
@@ -98,9 +92,9 @@ record.onclick = async () => {
       clearTimeout(limit)
       stream.getTracks().forEach(track => track.stop())
       if (chunks.length && !failed) {
-        attach(take, new Blob(chunks, { type: chunks[0].type || recorder.mimeType }))
-        heard.value = ''
-        manual()
+        recording = {blob:new Blob(chunks, { type: chunks[0].type || recorder.mimeType })}
+        attach(take, recording.blob)
+        transcribe(recording)
         mic.textContent = 'Replay your take or record again to replace it.'
       } else {
         mic.textContent = 'No new audio captured. Try again.'
@@ -120,58 +114,52 @@ record.onclick = async () => {
   }
 }
 
-live.onclick = () => {
-  if (cancel) return cancel()
-  try {
-    const tag = language()
-    controls('live')
-    status.textContent = 'Listening… A result will replace your transcript.'
-    const abort = listen(tag, text => {
-      cancel = null
-      controls()
-      if (text) {
-        heard.value = text
-        $('#source').textContent = 'Recognized live (' + tag + ')'
-        status.textContent = 'This transcript is from a separate live attempt.'
-        render()
-      } else {
-        status.textContent = 'No new transcript. Type what you heard or try again.'
-      }
-    })
-    if (locale.disabled) cancel = abort
-  } catch {
-    controls()
-    status.textContent = 'Check the locale or enter a transcript manually.'
-  }
-}
 document.onvisibilitychange = () => {
-  if (document.hidden) {
-    stopRecording()
-    cancel?.()
-  }
+  if (document.hidden) stopRecording()
 }
 
-import { segment, wav } from './clips.mjs'
-
+import { segment, wav, pauseBounded } from './clips.mjs'
 const progress = $('#progress'), list = $('#clips'), expected = $('#expected')
-const verified = $('#verified')
-let selected
-function saveText() {
-  verified.disabled = !expected.value.trim()
-  if (verified.disabled) verified.checked = false
-  if (selected) {
-    selected.text = expected.value
-    selected.verified = verified.checked
-    selected.badge.textContent = verified.disabled ? 'No text' : verified.checked ? 'Verified' : 'Draft'
-  }
+async function transcribe(item) {
+  const ref = item === selected
+  const output = ref ? expected : heard
+  const label = ref ? $('#refStatus') : status
+  const retry = ref ? $('#retryRef') : $('#retryTake')
+  const tag = locale.value.trim()
+  const current = () => (ref ? selected : recording) === item && tag === locale.value.trim()
+  retry.hidden = true
+  if (ref) output.textContent = ''
   render()
+  const previous = !ref && output.textContent ? 'Previous result shown. ' : ''
+  label.textContent = previous + 'Preparing audio…'
+  try {
+    if (!item.text || (item.tag && item.tag !== tag)) {
+      const text = await recognize(item.blob, tag, message => {
+        if (current()) label.textContent = previous + message
+      })
+      if (!current()) return
+      item.text = text
+      item.tag = tag
+      item.source = 'Machine transcript'
+    }
+    label.textContent = item.source
+    if (ref) {
+      const synthetic = item.source.startsWith('Synthetic')
+      item.badge.textContent = item.tag ? 'Automatic' : synthetic ? 'Sample' : 'Publisher'
+    }
+    output.textContent = item.text
+    render()
+  } catch (error) {
+    if (!current()) return
+    label.textContent = previous + error.message
+    retry.hidden = false
+    retry.onclick = () => transcribe(item)
+  }
 }
-expected.oninput = () => {
-  verified.checked = false
-  saveText()
+locale.onchange = () => {
+  if (selected) transcribe(selected)
+  if (recording) transcribe(recording)
 }
-verified.onchange = saveText
-saveText()
 
 function timestamp(seconds) {
   const tenths = Math.round(seconds * 10)
@@ -180,35 +168,40 @@ function timestamp(seconds) {
 
 function showClips(samples, rate, clips) {
   list.replaceChildren()
+  $('#practice').hidden = false
+  $('#picker').open = false
+  for (const clip of clips) clip.short = !!samples && pauseBounded(samples,rate,clip)
+  clips.sort((a,b) => Number(b.short) - Number(a.short))
   function choose(clip) {
     if (selected === clip) return
     selected?.button.setAttribute('aria-pressed', 'false')
     selected = clip
     clip.button.setAttribute('aria-pressed', 'true')
-    $('#selected').textContent = 'Clip ' + (clips.indexOf(clip) + 1)
+    $('#selected').textContent = 'Reference · ' + timestamp(clip.start) + ' – ' + timestamp(clip.end)
     take.pause()
     URL.revokeObjectURL(take.src)
     take.removeAttribute('src')
     take.load()
     take.hidden = true
     if (canRecord) mic.textContent = ''
-    heard.value = ''
-    expected.value = clip.text ?? ''
-    verified.checked = Boolean(clip.verified)
-    manual()
-    saveText()
-    attach(reference, wav(samples, rate, clip))
+    recording = null
+    heard.textContent = status.textContent = ''
+    $('#retryTake').hidden = true
+    clip.blob ??= wav(samples, rate, clip)
+    attach(reference, clip.blob)
+    transcribe(clip)
   }
   for (const clip of clips) {
     const button = clip.button = document.createElement('button')
     button.type = 'button'
     button.setAttribute('aria-pressed', 'false')
-    button.textContent = '▶  ' + timestamp(clip.start) + ' – ' + timestamp(clip.end)
+    button.textContent = !samples ? clip.text : '▶  ' + timestamp(clip.start) + ' – ' + timestamp(clip.end)
     clip.badge = document.createElement('span')
-    clip.badge.textContent = 'No text'
+    clip.badge.textContent = clip.text ? 'Script' : clip.short ? 'Short pause cut' : 'Listen'
     button.append(clip.badge)
     button.onclick = () => {
       choose(clip)
+      $('#picker').open = false
       reference.currentTime = 0
       reference.play().catch(() => { progress.textContent = 'Press play in the clip player.' })
     }
@@ -216,19 +209,25 @@ function showClips(samples, rate, clips) {
   }
   list.scrollTop = 0
   choose(clips[0])
+  $('#practice').scrollIntoView()
 }
 
-async function importEpisode(file) {
+async function importEpisode(file, episode) {
   controls('loading')
   try {
+    let captions = ''
     if (!file) {
-      const url = new URL($('#url').value)
-      if (url.protocol !== 'https:' && url.origin !== location.origin) throw new Error()
       progress.textContent = 'Downloading episode…'
-      const response = await fetch(url, { credentials:'omit', referrerPolicy:'no-referrer',
-        signal: AbortSignal.timeout(90000) })
+      const options = { credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(90000) }
+      const response = await fetch(episode.audio, options)
       if (!response.ok) throw new Error()
       file = await response.blob()
+      if (episode.captions?.startsWith('https://')) {
+        try {
+          const track = await fetch(episode.captions, {...options,signal:AbortSignal.timeout(5000)})
+          if (track.ok) captions = await track.text()
+        } catch { /* Fall back to local transcription. */ }
+      }
     }
     progress.textContent = 'Reading audio…'
     const context = new OfflineAudioContext(1, 1, 16000)
@@ -236,17 +235,20 @@ async function importEpisode(file) {
     progress.textContent = 'Finding pauses…'
     await new Promise(resolve => setTimeout(resolve, 30))
     const samples = decoded.getChannelData(0)
-    const clips = segment(samples, decoded.sampleRate)
+    const timed = cues(captions,decoded.duration)
+    const clips = timed.length ? timed : segment(samples, decoded.sampleRate)
     if (!clips.length) {
       progress.textContent = 'No sound found. Choose another file.'
       return
     }
     showClips(samples, decoded.sampleRate, clips)
     progress.textContent = clips.length + (clips.length === 1 ? ' clip' : ' clips') +
-      ' · Tap to play. Switching clips clears your take and transcript.'
+      ' ready'
+    return true
   } catch {
     progress.textContent = file ? 'Cannot read this audio. Try a shorter MP3 or WAV file.' :
-      'Link unavailable. Choose the downloaded episode file above.'
+      'The host could not provide audio here. Choose a downloaded file instead.'
+    if (!file) $('#fallback').open = true
   } finally {
     controls()
   }
@@ -256,4 +258,65 @@ $('#file').onchange = event => {
   if (file) importEpisode(file)
   event.target.value = ''
 }
-$('#download').onclick = () => importEpisode()
+$('#starter').onclick = async () => {
+  controls('loading')
+  try {
+    const {samples} = await import('./samples.mjs')
+    locale.value = 'sv-SE'
+    const clips = await Promise.all(samples.map(async ([text,base64]) => {
+      const blob = new Blob([Uint8Array.from(atob(base64),c => c.charCodeAt(0))],{type:'audio/mpeg'})
+      const decoded = await new OfflineAudioContext(1,1,16000).decodeAudioData(await blob.arrayBuffer())
+      return {text,blob,start:0,end:decoded.duration,source:'Synthetic Swedish · Original script'}
+    }))
+    results.replaceChildren()
+    showClips(null,16000,clips)
+    progress.textContent = 'Synthetic Swedish samples'
+  } catch {
+    progress.textContent = 'Could not open the sample. Try again.'
+  } finally {
+    controls()
+  }
+}
+const results = $('#episodes')
+$('#download').onclick = async () => {
+  results.replaceChildren()
+  controls('loading')
+  try {
+    const source = route($('#url').value.trim() || 'https://www.sverigesradio.se/poddar/meny')
+    if (source.audio) return await importEpisode(null,source)
+    progress.textContent = 'Finding Meny episodes…'
+    let response = await fetch('/meny',{signal:AbortSignal.timeout(20000)})
+    if (response.status === 404) response = await fetch(source.feed,{credentials:'omit'})
+    if (!response.ok) throw new Error()
+    const items = episodes(await response.text())
+    if (!items.length) {
+      progress.textContent = 'No playable episodes found. Try again later.'
+      return
+    }
+    const match = source.path && items.find(item => item.link?.split('?')[0].endsWith(source.path))
+    if (match) return await importEpisode(null,match)
+    progress.textContent = source.path ? 'Episode not found. Choose another below.' : 'Choose an episode.'
+    for (const item of items) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      const date = new Date(item.date)
+      button.textContent = (isNaN(date) ? '' : date.toLocaleDateString() + ' · ') + item.title
+      button.onclick = async () => {
+        if (await importEpisode(null,item)) {
+          results.replaceChildren()
+          $('#practice').scrollIntoView()
+        }
+      }
+      results.append(button)
+    }
+  } catch (error) {
+    progress.textContent = error.message.startsWith('Use ') ? error.message :
+      'Cannot open that link. Check the Meny address or choose an audio file.'
+  } finally {
+    controls()
+  }
+}
+$('form').onsubmit = event => {
+  event.preventDefault()
+  if (!$('#download').disabled) $('#download').click()
+}

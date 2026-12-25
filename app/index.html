@@ -8,44 +8,44 @@
 <main>
 <header>
   <h1><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#184e48"/><path d="M8 18v4m6-10v16m6-20v24m6-18v12m6-9v6" stroke="#caf698" stroke-width="3" stroke-linecap="round"/></svg>ImiSpeech</h1>
-  <label>Locale <input id="locale" value="sv-SE" maxlength="64" autocapitalize="off" spellcheck="false"></label>
+  <label>Language <input id="locale" value="sv-SE" maxlength="64" autocapitalize="off" spellcheck="false"></label>
 </header>
 <form autocomplete="off" onsubmit="return false">
-<section>
-  <h2>Import an episode</h2>
-  <p>Choose audio you have permission to use. We’ll find clips on this device.</p>
-  <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
-  <details><summary>Use a direct audio link</summary>
-    <p>The host will receive a download request. Use a public HTTPS audio URL.</p>
-    <input id="url" aria-label="Episode audio URL" type="url" placeholder="https://…/episode.mp3">
-    <button id="download" type="button">Import link</button>
+<section id="import">
+  <h2>Find an episode</h2>
+  <p>Paste a Meny i P1 link or a direct audio link.</p>
+  <input id="url" aria-label="Podcast link" type="url" placeholder="https://www.sverigesradio.se/poddar/meny">
+  <button id="download" type="button">Find episodes</button>
+  <button id="starter" type="button">Try a Swedish sample</button>
+  <div id="episodes"></div>
+  <details id="fallback"><summary>Choose an audio file instead</summary>
+    <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
   </details>
+  <p>Use audio you have permission to practice with. Speech stays on this device. First use downloads about 65 MB from jsDelivr and Hugging Face.</p>
   <p id="progress" role="status"></p>
+</section>
+<section id="practice" hidden>
+  <details id="picker"><summary>Change clip</summary>
+  <p>Short clips with quiet edges come first. Listen for a single clear voice. Changing clips clears your take.</p>
   <div id="clips" aria-label="Practice clips" role="group"></div>
+  </details>
   <h2 id="selected">Reference</h2>
   <audio id="reference" aria-label="Reference player" controls hidden></audio>
-  <label>Expected words<textarea id="expected" maxlength="1500" placeholder="Type the words in this clip"></textarea></label>
-  <label><input id="verified" type="checkbox"> I checked these words against the clip</label>
-</section>
-<section>
+  <p id="refStatus" role="status"></p>
+  <strong id="expected" dir="auto"></strong>
+  <button hidden type="button" id="retryRef">Retry clip transcript</button>
   <h2>Your voice</h2>
-  <p>Clips stay in this tab. Reload to clear the session.</p>
   <button type="button" id="record">Record locally</button>
   <p id="mic" role="status"></p>
   <audio id="take" aria-label="Your recording" controls hidden></audio>
-</section>
-<section>
-  <h2>Transcript</h2>
-  <p id="notice">Speak again for live recognition. Your browser may send live microphone audio to its provider. Saved clips aren’t sent.</p>
-  <button type="button" id="live" aria-describedby="notice">Start live recognition</button>
   <p id="status" role="status"></p>
-  <label><span id="source">Manual transcript</span><textarea id="heard" maxlength="1500" placeholder="Type what you hear in playback"></textarea></label>
-</section>
-<section>
-  <h2>Word comparison</h2>
-  <p>Recognition can mishear you. Text differences alone don’t tell you how you pronounced a word.</p>
+  <strong id="heard" dir="auto"></strong>
+  <button hidden type="button" id="retryTake">Retry take transcript</button>
+  <p id="diff" aria-live="polite"></p>
+  <p>Recognition can mishear either voice. Differences alone don’t establish pronunciation.</p>
+  <details id="alignment"><summary>All words</summary>
   <p id="hint" role="status"></p>
-  <table hidden><thead><tr><th>Expected</th><th>Transcript</th><th>Observation</th></tr></thead><tbody></tbody></table>
+  <table hidden><thead><tr><th>Expected</th><th>Transcript</th><th>Observation</th></tr></thead><tbody></tbody></table></details>
 </section>
 </form>
 </main>

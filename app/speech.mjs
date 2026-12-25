@@ -1,28 +1,38 @@
-// One live utterance. This adapter has no access to recorded blobs.
-const Engine = window.SpeechRecognition ?? window.webkitSpeechRecognition
-export const available = Boolean(Engine)
+// One reusable worker keeps inference off the UI thread. A recording never leaves the device.
+let worker
+let next = 0
+const pending = new Map()
+function reset(reason) {
+  worker?.terminate()
+  worker = null
+  for (const job of pending.values()) job.reject(new Error(reason))
+  pending.clear()
+}
 
-export function listen(locale, finish) {
-  const engine = new Engine()
-  engine.lang = locale
-  let done = false
-  function complete(text) {
-    if (done) return
-    done = true
-    clearTimeout(timeout)
-    finish(text)
+export async function recognize(blob, locale, progress) {
+  const language = new Intl.Locale(locale).language
+  const context = new OfflineAudioContext(1, 1, 16000)
+  const buffer = await context.decodeAudioData(await blob.arrayBuffer())
+  const audio = buffer.getChannelData(0)
+  if (!worker) {
+    worker = new Worker(new URL('./model.mjs', import.meta.url), {type:'module'})
+    worker.onerror = e => reset(e.message || 'The browser could not start the speech engine.')
+    worker.onmessage = ({data}) => {
+      const job = pending.get(data.id)
+      if (!job) return
+      if (data.progress) return job.progress(data.progress)
+      pending.delete(data.id)
+      if (data.error) {
+        job.reject(new Error(data.error))
+        if (!pending.size) reset(data.error)
+      }
+      else job.resolve(data.text)
+    }
   }
-  function cancel() {
-    complete('')
-    engine.abort()
-  }
-  const timeout = setTimeout(cancel, 30000)
-  engine.onresult = event => complete(event.results[0][0].transcript)
-  engine.onerror = engine.onend = () => complete('')
-  try {
-    engine.start()
-  } catch {
-    complete('')
-  }
-  return cancel
+  const id = ++next
+  const timeout = setTimeout(() => reset('Speech processing timed out.'), 240000)
+  return new Promise((resolve,reject) => {
+    pending.set(id, {resolve,reject,progress})
+    worker.postMessage({id,audio,language}, [audio.buffer])
+  }).finally(() => clearTimeout(timeout))
 }

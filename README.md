@@ -1,22 +1,25 @@
 # ImiSpeech
 
-Practice a short phrase from an episode you have permission to use. No account, build step, backend or API key is required.
+Listen to a short clip, record once and replay both voices. The same recording is transcribed automatically. Word differences are clues for dictation practice. Recognition can mishear either voice and cannot establish pronunciation quality.
+
+## Practice
+
+Paste a Meny i P1 show, episode or RSS link, then choose an episode. A browser-readable direct audio link or local file also works. Use audio you have permission to practice with. Two original Swedish samples are available immediately. Their audio was synthesized with [Piper sv_SE-nst-medium](https://huggingface.co/rhasspy/piper-voices/blob/main/sv/sv_SE/nst/medium/MODEL_CARD) from the displayed scripts.
+
+The selected clip uses publisher WebVTT cues when advertised and readable. Otherwise the app finds pauses and quieter cut points and transcribes the selected excerpt. Short cuts with quiet edges appear first. This heuristic cannot identify music, overlapping voices or complete sentences. Listen before practicing. Changing clips clears the current take.
+
+## Local development
+
+Serve the portable interface with Python 3 and open [localhost](http://127.0.0.1:3000/).
 
 ```sh
 python3 -m http.server 3000 --bind 127.0.0.1 --directory app
 ```
 
-Open [localhost](http://127.0.0.1:3000/). Use HTTPS for microphone access on a separate phone.
+The optional Worker built with `node hosting/build.mjs` serves the same files and a bounded, fixed Meny RSS endpoint at `/meny`. Static hosting alone requires publisher cross-origin support. Audio downloads always go directly from the browser to the host. If blocked, select a local file. The browser decodes a full episode in memory at 16 kHz and uses the first channel. Long files can exceed phone memory.
 
-- Choose a local episode or a public direct HTTPS audio link that allows cross-origin downloads. If a link fails, select the downloaded file. RSS feeds and episode web pages aren't supported.
-- Tap a timestamp to play a clip. Enter expected words and mark them verified after checking the audio. Clips start without text. Editing verified words returns them to draft.
-- Record locally for up to a minute and replay. Type what you hear, or start **live recognition** and speak again. The browser may send this separate live attempt to its speech provider. The app never submits recordings or episode audio. A link import contacts the audio host.
-- Compare the two texts in any order. The locale defaults to Swedish (`sv-SE`). Enter another BCP 47 tag for recognition and word comparison. Differences may reflect transcription or word alignment. They cannot establish pronunciation quality.
+## Speech and privacy
 
-Switching clips clears the take and transcript. Reference text stays with its clip until a new import or reload. The app keeps no persistent history.
+The browser loads Transformers.js and WebAssembly from jsDelivr and quantized multilingual Whisper Tiny from Hugging Face (about 65 MB on first use). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
 
-## Limits
-
-Automatic clips use pauses and quieter points in continuous audio. They can cut through sentences or include non-speech. The browser decodes the whole episode into memory at 16 kHz and uses the first channel for analysis and playback. Long files may exhaust phone memory. Formats and live recognition depend on the browser.
-
-See [AGENTS.md](AGENTS.md) for tests and development.
+See [AGENTS.md](AGENTS.md) for checks and repository workflow.

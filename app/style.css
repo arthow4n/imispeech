@@ -37,3 +37,15 @@ summary { cursor:pointer; padding:6px 0 12px }
 #clips button { display:flex; text-align:left; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-bottom:5px; font-size:14px }
 #clips button[aria-pressed=true] { background:#184e48; color:white }
 #progress { margin-top:10px }
+#episodes { max-height:280px; overflow:auto }
+#episodes button { text-align:left; margin-top:6px }
+#download { background:#184e48; color:white; margin-bottom:10px }
+strong { display:block; overflow-wrap:anywhere; font-size:18px }
+p { font-size:16px }
+#practice { scroll-margin:10px }
+#practice h2 { margin-top:8px; font-size:18px }
+#practice p { margin:4px 0 8px }
+#practice audio { margin:6px 0 0 }
+#diff:not(:empty) { padding:10px; background:#fef2dc; border-radius:10px; color:#493413; overflow-wrap:anywhere }
+#record { margin:8px 0 }
+#refStatus,#status { overflow-wrap:anywhere }
