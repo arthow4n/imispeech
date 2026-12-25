@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ImiSpeech · Practice</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.mjs"></script>
+<main>
+<header>
+  <h1><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#184e48"/><path d="M8 18v4m6-10v16m6-20v24m6-18v12m6-9v6" stroke="#caf698" stroke-width="3" stroke-linecap="round"/></svg>ImiSpeech</h1>
+  <label>Locale <input id="locale" value="sv-SE" maxlength="64" autocapitalize="off" spellcheck="false"></label>
+</header>
+<form autocomplete="off" onsubmit="return false">
+<section>
+  <h2>Reference</h2>
+  <p>Choose a short clip and enter the words you’ve checked against it.</p>
+  <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
+  <audio id="reference" aria-label="Reference player" controls hidden></audio>
+  <label>Expected words<textarea id="expected" maxlength="1500" placeholder="Enter verified text"></textarea></label>
+</section>
+<section>
+  <h2>Your voice</h2>
+  <p>Clips stay in this tab. Reload to clear the session.</p>
+  <button type="button" id="record">Record locally</button>
+  <p id="mic" role="status"></p>
+  <audio id="take" aria-label="Your recording" controls hidden></audio>
+</section>
+<section>
+  <h2>Transcript</h2>
+  <p id="notice">Speak again for live recognition. Your browser may send live microphone audio to its provider. Saved clips aren’t sent.</p>
+  <button type="button" id="live" aria-describedby="notice">Start live recognition</button>
+  <p id="status" role="status"></p>
+  <label><span id="source">Manual transcript</span><textarea id="heard" maxlength="1500" placeholder="Type what you hear in playback"></textarea></label>
+</section>
+<section>
+  <h2>Word comparison</h2>
+  <p>Recognition can mishear you. Text differences alone don’t tell you how you pronounced a word.</p>
+  <p id="hint" role="status"></p>
+  <table hidden><thead><tr><th>Expected</th><th>Transcript</th><th>Observation</th></tr></thead><tbody></tbody></table>
+</section>
+</form>
+</main>
+</html>
