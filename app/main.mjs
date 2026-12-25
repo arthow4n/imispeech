@@ -288,6 +288,7 @@ $('#download').onclick = async () => {
     let response = await fetch('/meny',{signal:AbortSignal.timeout(20000)})
     if (response.status === 404) response = await fetch(source.feed,{credentials:'omit'})
     if (!response.ok) throw new Error()
+    const saved = response.headers.get('X-Feed-Source') === 'saved'
     const items = episodes(await response.text())
     if (!items.length) {
       progress.textContent = 'No playable episodes found. Try again later.'
@@ -295,7 +296,9 @@ $('#download').onclick = async () => {
     }
     const match = source.path && items.find(item => item.link?.split('?')[0].endsWith(source.path))
     if (match) return await importEpisode(null,match)
-    progress.textContent = source.path ? 'Episode not found. Choose another below.' : 'Choose an episode.'
+    progress.textContent = (saved ? 'Showing a saved list. Newer episodes may be missing. ' : '') +
+      (source.path ? 'Episode not found. Choose another.' : 'Choose an episode.')
+    results.before(progress)
     for (const item of items) {
       const button = document.createElement('button')
       button.type = 'button'

@@ -14,7 +14,7 @@ test('metadata adapter is bounded and fixed to the publisher', async () => {
   const req = new Request('https://example.test/meny?url=https://example.org')
   const result = await listMeny(req, async (url,options) => {
     assert.equal(url,feed)
-    assert.equal(options.redirect,'error')
+    assert.equal(options.redirect,'manual')
     return new Response('feed')
   })
   assert.equal(await result.text(),'feed')
@@ -28,4 +28,13 @@ test('a short bounded clip needs quiet edges', () => {
   const samples = new Float32Array(3000).fill(.5,150,2850)
   assert.equal(pauseBounded(samples,1000,{start:0,end:3}),true)
   assert.equal(pauseBounded(samples,1000,{start:.5,end:3}),false)
+})
+
+test('publisher refusal returns labeled saved metadata without following redirects', async () => {
+  const req = new Request('https://example.test/meny')
+  for (const status of [302,403,503]) {
+    const result = await listMeny(req, async () => new Response(null,{status}), '<rss/>')
+    assert.equal(result.headers.get('X-Feed-Source'), 'saved')
+    assert.equal(await result.text(), '<rss/>')
+  }
 })

@@ -23,3 +23,5 @@ The optional Worker built with `node hosting/build.mjs` serves the same files an
 The browser loads Transformers.js and WebAssembly from jsDelivr and quantized multilingual Whisper Tiny from Hugging Face (about 65 MB on first use). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
 
 See [AGENTS.md](AGENTS.md) for checks and repository workflow.
+
+For private hosting, an optional saved list keeps the last 50 episode titles, dates and publisher links available during feed outages. Run `python3 hosting/catalog.py path/to/meny.xml` on a permitted publisher RSS export, then `node hosting/build.mjs --with-catalog`. Keep generated data out of public Git. The app labels the saved list and still requests audio directly from the publisher.

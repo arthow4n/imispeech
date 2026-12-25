@@ -6,5 +6,8 @@ for (const name of readdirSync('app')) {
   const type = types[name.split('.').pop()]
   if (type) assets['/'+name] = [type,readFileSync('app/'+name,'utf8')]
 }
+if (process.argv.includes('--with-catalog')) {
+  assets.catalog = readFileSync('dist/meny.xml','utf8')
+}
 mkdirSync('dist/server',{recursive:true})
 writeFileSync('dist/server/index.js',readFileSync('hosting/worker.mjs','utf8')+'\nconst assets = '+JSON.stringify(assets))
