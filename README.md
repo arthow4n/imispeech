@@ -4,9 +4,16 @@ Listen to a short clip, record once and replay both voices. The same recording i
 
 ## Practice
 
-Paste a Meny i P1 show, episode or RSS link, then choose an episode. A browser-readable direct audio link or local file also works. Use audio you have permission to practice with. Two original Swedish samples are available immediately. Their audio was synthesized with [Piper sv_SE-nst-medium](https://huggingface.co/rhasspy/piper-voices/blob/main/sv/sv_SE/nst/medium/MODEL_CARD) from the displayed scripts.
+Tap **Play Swedish speech** to hear a real recording, then **Record locally**. Stop recording to compare the take with the supplied transcript.
+
+Paste a browser-readable RSS link ending in .rss or .xml, a Meny i P1 link or a direct audio URL. The example podcast at `/practice.rss` contains one original episode with two synthetic Swedish phrases. The app also accepts local files. Use audio you have permission to practice with.
 
 The selected clip uses publisher WebVTT cues when advertised and readable. Otherwise the app finds pauses and quieter cut points and transcribes the selected excerpt. Short cuts with quiet edges appear first. This heuristic cannot identify music, overlapping voices or complete sentences. Listen before practicing. Changing clips clears the current take.
+
+## Audio credits
+
+- `app/swedish.wav` and the accompanying transcript are from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), Swedish development split, file 10929469410384465728.wav. Alexis Conneau, Min Ma, Simran Khanuja, Yu Zhang, Vera Axelrod, Siddharth Dalmia, Jason Riesa, Clara Rivera and Ankur Bapna (2022), [FLEURS](https://arxiv.org/abs/2205.12446). Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The recording was converted to 16-bit mono PCM at 16 kHz. The text is unchanged. These assets retain their own license.
+- `app/samples.mjs` contains original scripts synthesized with [Piper sv_SE-nst-medium](https://huggingface.co/rhasspy/piper-voices/blob/main/sv/sv_SE/nst/medium/MODEL_CARD). The same two recordings with a pause form `app/everyday.wav`. No broadcaster audio is included.
 
 ## Local development
 
@@ -20,7 +27,7 @@ The optional Worker built with `node hosting/build.mjs` serves the same files an
 
 ## Speech and privacy
 
-The browser loads Transformers.js and WebAssembly from jsDelivr and quantized Whisper weights from Hugging Face. Swedish uses [KB-Whisper Tiny](https://huggingface.co/onnx-community/kb-whisper-tiny-ONNX) from the National Library of Sweden (about 150 MB on first use including the runtime). Other languages use multilingual Whisper Tiny (about 65 MB). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
+The Worker streams fixed versions of Transformers.js, WebAssembly and quantized Whisper weights under `/engine/`. It only requests known runtime and model files and forwards no browser headers. On static hosts without this route the browser loads the runtime from jsDelivr and weights from Hugging Face directly. Swedish uses [KB-Whisper Tiny](https://huggingface.co/onnx-community/kb-whisper-tiny-ONNX) from the National Library of Sweden (about 150 MB on first use including the runtime). Other languages use multilingual Whisper Tiny (about 65 MB). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
 
 See [AGENTS.md](AGENTS.md) for checks and repository workflow.
 

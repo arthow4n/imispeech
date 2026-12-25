@@ -52,7 +52,7 @@ take.onerror = () => { mic.textContent = 'This recording could not be played.' }
 function controls(mode) {
   $("#clips").inert = $("#file").disabled = $("#download").disabled = Boolean(mode)
   const busy = Boolean(mode)
-  $('#episodes').inert = $('#starter').disabled = busy
+  $('#episodes').inert = $('#authentic').disabled = $('#starter').disabled = busy
   if (busy) {
     reference.pause()
     take.pause()
@@ -147,7 +147,7 @@ async function transcribe(item) {
     label.textContent = item.source
     if (ref) {
       const synthetic = item.source.startsWith('Synthetic')
-      item.badge.textContent = item.tag ? 'Automatic' : synthetic ? 'Sample' : 'Publisher'
+      item.badge.textContent = item.tag ? 'Automatic' : synthetic ? 'Sample' : item.credit || 'Publisher'
     }
     output.textContent = item.text
     render()
@@ -172,6 +172,7 @@ function showClips(samples, rate, clips) {
   list.replaceChildren()
   $('#practice').hidden = false
   $('#picker').open = false
+  $('#picker').hidden = clips.length < 2
   for (const clip of clips) clip.short = !!samples && pauseBounded(samples,rate,clip)
   clips.sort((a,b) => Number(b.short) - Number(a.short))
   function choose(clip) {
@@ -189,8 +190,12 @@ function showClips(samples, rate, clips) {
     recording = null
     heard.textContent = status.textContent = ''
     $('#retryTake').hidden = true
-    clip.blob ??= wav(samples, rate, clip)
-    attach(reference, clip.blob)
+    if (!clip.url) clip.blob ??= wav(samples, rate, clip)
+    if (clip.url) {
+      URL.revokeObjectURL(reference.src)
+      reference.src = clip.url
+      reference.hidden = false
+    } else attach(reference, clip.blob)
     transcribe(clip)
   }
   for (const clip of clips) {
@@ -222,7 +227,7 @@ async function importEpisode(file, episode) {
     let captions = ''
     if (!file) {
       progress.textContent = 'Downloading episode…'
-      const options = { credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(90000) }
+      const options = { credentials:'same-origin', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(90000) }
       const response = await fetch(episode.audio, options)
       if (!response.ok) throw new Error()
       file = await response.blob()
@@ -271,6 +276,19 @@ $('#file').onchange = event => {
   if (file) importEpisode(file)
   event.target.value = ''
 }
+$('#authentic').onclick = () => {
+  locale.value = 'sv-SE'
+  results.replaceChildren()
+  $('#publisher').hidden = true
+  progress.textContent = ''
+  showClips(null,16000,[{
+    text:'USA:s president George W. Bush välkomnade beskedet.',
+    url:'swedish.wav', start:0, end:5.76,
+    source:'Swedish speech · Google FLEURS transcript', credit:'FLEURS'
+  }])
+  controls()
+  reference.play().catch(() => { $('#refStatus').textContent = 'Google FLEURS · Press play to listen.' })
+}
 $('#starter').onclick = async () => {
   controls('loading')
   $('#publisher').hidden = true
@@ -292,23 +310,31 @@ $('#starter').onclick = async () => {
   }
 }
 const results = $('#episodes')
+$('#example').onclick = event => {
+  event.preventDefault()
+  if ($('#download').disabled) return
+  $('#url').value = event.currentTarget.href
+  $('#download').click()
+}
 $('#download').onclick = async () => {
   results.replaceChildren()
   $('#publisher').hidden = true
   controls('loading')
   try {
-    const source = route($('#url').value.trim() || 'https://www.sverigesradio.se/poddar/meny')
+    const source = route($('#url').value.trim() || 'https://www.sverigesradio.se/poddar/meny', location.origin)
     if (source.audio) return await importEpisode(null,source)
-    progress.textContent = 'Finding Meny episodes…'
-    let response = await fetch('/meny',{signal:AbortSignal.timeout(20000)})
-    if (response.status === 404) response = await fetch(source.feed,{credentials:'omit'})
+    progress.textContent = 'Finding episodes…'
+    let response = await fetch(source.rss || '/meny',{signal:AbortSignal.timeout(20000),referrerPolicy:'no-referrer'})
+    if (!source.rss && response.status === 404) response = await fetch(source.feed,{credentials:'omit'})
     if (!response.ok) throw new Error()
     const saved = response.headers.get('X-Feed-Source') === 'saved'
-    const items = episodes(await response.text())
+    const items = episodes(await response.text(),response.url,location.origin)
     if (!items.length) {
       progress.textContent = 'No playable episodes found. Try again later.'
       return
     }
+    if (source.rss && new URL(source.rss).origin === location.origin &&
+        new URL(source.rss).pathname === '/practice.rss') locale.value = 'sv-SE'
     const match = source.path && items.find(item => item.link?.split('?')[0].endsWith(source.path))
     if (match) return await importEpisode(null,match)
     progress.textContent = (saved ? 'Showing a saved list. Newer episodes may be missing. ' : '') +
@@ -328,7 +354,7 @@ $('#download').onclick = async () => {
     }
   } catch (error) {
     progress.textContent = error.message.startsWith('Use ') ? error.message :
-      'Cannot open that link. Check the Meny address or choose an audio file.'
+      'Cannot open that link. Check the podcast address or choose an audio file.'
   } finally {
     controls()
   }

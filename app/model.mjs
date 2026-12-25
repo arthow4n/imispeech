@@ -10,7 +10,13 @@ async function transcribe({id, audio, language}) {
     }
     if (!model) {
       progress('Loading speech model…')
-      const {env,pipeline} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js')
+      const local = new URL('./engine/',self.location.href).href
+      const runtime = await import(local + 'transformers.min.js').catch(() => null)
+      const {env,pipeline} = runtime ?? await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js')
+      if (runtime) {
+        env.remoteHost = local
+        env.backends.onnx.wasm.wasmPaths = local
+      }
       env.allowLocalModels = false
       env.backends.onnx.wasm.numThreads = 1
       model = await pipeline('automatic-speech-recognition', checkpoint, {

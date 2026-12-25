@@ -38,3 +38,20 @@ test('publisher refusal returns labeled saved metadata without following redirec
     assert.equal(await result.text(), '<rss/>')
   }
 })
+
+import {engineAsset} from '../hosting/worker.mjs'
+test('only pinned inference dependencies can be streamed', async () => {
+  const response = await engineAsset('/engine/transformers.min.js', async (url,options) => {
+    assert.equal(url,'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js')
+    assert.equal(options.headers,undefined)
+    return new Response('module')
+  })
+  assert.equal(await response.text(),'module')
+  assert.equal((await engineAsset('/engine/unknown.wav')).status,404)
+})
+test('read example RSS links and external HTTPS feeds', () => {
+  const rss = 'http://localhost/practice.rss'
+  assert.deepEqual(route(rss,'http://localhost'),{rss})
+  assert.deepEqual(route('https://example.test/news.xml'),{rss:'https://example.test/news.xml'})
+  assert.throws(() => route('http://example.test/news.xml','http://localhost'))
+})

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>ImiSpeech · Everyday Swedish</title>
+  <link>./</link>
+  <description>Original dialogue read by a synthetic Swedish voice for pronunciation practice.</description>
+  <item>
+    <title>Two everyday phrases · Synthetic Swedish</title>
+    <guid isPermaLink="false">imispeech-sv-everyday-1</guid>
+    <enclosure url="everyday.wav" length="132762" type="audio/wav"/>
+  </item>
+</channel></rss>

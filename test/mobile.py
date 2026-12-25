@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as driver:
     page.set_default_timeout(15000)
     def serve(route):
         path = route.request.url.split('/')[-1] or 'index.html'
+        if "/engine/" in route.request.url:
+            return route.fulfill(status=404)
         if path == 'meny':
             return route.fulfill(body="""<rss><channel><item><title>Test speech</title>
               <pubDate>Fri, 01 May 2026 12:00:00 GMT</pubDate>

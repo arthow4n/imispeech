@@ -49,3 +49,6 @@ p { font-size:16px }
 #diff:not(:empty) { padding:10px; background:#fef2dc; border-radius:10px; color:#493413; overflow-wrap:anywhere }
 #record { margin:8px 0 }
 #refStatus,#status { overflow-wrap:anywhere }
+#authentic { background:#184e48; color:white; margin-bottom:12px }
+a { color:#14594c; text-underline-offset:3px }
+#example { display:inline-block; margin-top:8px }

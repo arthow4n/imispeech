@@ -28,6 +28,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as driver:
     page.on("request",lambda r: outbound.append(r.method) if r.method != "GET" else None)
     def serve(route):
         path = route.request.url.split('/')[-1] or 'index.html'
+        if "/engine/" in route.request.url:
+            return route.fulfill(status=404)
         if path == "meny":
             return route.fulfill(body="""<rss><channel><item><title>Synthetic episode</title>
               <link>https://www.sverigesradio.se/avsnitt/test</link>

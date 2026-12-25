@@ -11,19 +11,29 @@
   <label>Language <input id="locale" value="sv-SE" maxlength="64" autocapitalize="off" spellcheck="false"></label>
 </header>
 <form autocomplete="off" onsubmit="return false">
+<section id="start">
+  <h2>Practice Swedish</h2>
+  <p>Listen to a Swedish speaker reading a short news sentence. Then record your version.</p>
+  <button id="authentic" type="button">Play Swedish speech · 6 sec</button>
+  <details><summary>Recording credits</summary>
+    <p>Google FLEURS, Conneau et al. (2022). Swedish dev recording 10929469410384465728, converted to 16-bit WAV. Original transcript.</p>
+    <a href="https://huggingface.co/datasets/google/fleurs" target="_blank" rel="noreferrer">Source</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+  </details>
+  <p>Audio stays on your device. First use downloads about 150 MB for Swedish or 65 MB for other languages.</p>
+</section>
 <section id="import">
   <h2>Find an episode</h2>
-  <p>Paste a Meny i P1 link or a direct audio link.</p>
+  <p>Paste a Meny i P1 link, RSS feed or audio link. Use audio you have permission to practice with.</p>
   <input id="url" aria-label="Podcast link" type="url" placeholder="https://www.sverigesradio.se/poddar/meny">
   <button id="download" type="button">Find episodes</button>
-  <button id="starter" type="button">Try a Swedish sample</button>
+  <button id="starter" type="button">Try synthetic Swedish</button>
   <p id="progress" role="status"></p>
   <a id="publisher" rel="noreferrer noopener" target="_blank" hidden>Listen on Sveriges Radio</a>
   <div id="episodes"></div>
   <details id="fallback"><summary>Choose an audio file instead</summary>
     <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
   </details>
-  <p>Use audio you have permission to practice with. Speech stays on this device. First use downloads about 150 MB for Swedish or 65 MB for other languages from jsDelivr and Hugging Face.</p>
+  <a href="practice.rss" id="example">Try the example podcast · Synthetic speech</a>
 </section>
 <section id="practice" hidden>
   <details id="picker"><summary>Change clip</summary>
