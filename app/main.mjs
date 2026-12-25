@@ -47,17 +47,15 @@ function attach(player, blob) {
   player.src = URL.createObjectURL(blob)
   player.hidden = false
 }
-$('#file').onchange = event => {
-  const file = event.target.files[0]
-  if (file) attach(reference, file)
-}
 reference.onerror = () => {
   $('#hint').textContent = 'Cannot play this reference. Choose another audio format.'
 }
 take.onerror = () => { mic.textContent = 'This recording could not be played.' }
 
 function controls(mode) {
+  $("#clips").inert = $("#file").disabled = $("#download").disabled = Boolean(mode)
   const busy = Boolean(mode)
+  $('#expected').disabled = mode === 'loading'
   if (busy) {
     reference.pause()
     take.pause()
@@ -65,7 +63,8 @@ function controls(mode) {
   reference.controls = take.controls = !busy
   record.disabled = !canRecord || (busy && mode !== 'record')
   live.disabled = !available || (busy && mode !== 'live')
-  locale.disabled = heard.disabled = mode === 'live'
+  locale.disabled = mode === 'live'
+  heard.disabled = mode === 'live' || mode === 'loading'
   record.textContent = mode === 'record' ? 'Stop recording' : 'Record locally'
   record.classList.toggle('active', mode === 'record')
   live.textContent = mode === 'live' ? 'Cancel recognition' : 'Start live recognition'
@@ -151,3 +150,110 @@ document.onvisibilitychange = () => {
     cancel?.()
   }
 }
+
+import { segment, wav } from './clips.mjs'
+
+const progress = $('#progress'), list = $('#clips'), expected = $('#expected')
+const verified = $('#verified')
+let selected
+function saveText() {
+  verified.disabled = !expected.value.trim()
+  if (verified.disabled) verified.checked = false
+  if (selected) {
+    selected.text = expected.value
+    selected.verified = verified.checked
+    selected.badge.textContent = verified.disabled ? 'No text' : verified.checked ? 'Verified' : 'Draft'
+  }
+  render()
+}
+expected.oninput = () => {
+  verified.checked = false
+  saveText()
+}
+verified.onchange = saveText
+saveText()
+
+function timestamp(seconds) {
+  const tenths = Math.round(seconds * 10)
+  return Math.floor(tenths/600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4,'0')
+}
+
+function showClips(samples, rate, clips) {
+  list.replaceChildren()
+  function choose(clip) {
+    if (selected === clip) return
+    selected?.button.setAttribute('aria-pressed', 'false')
+    selected = clip
+    clip.button.setAttribute('aria-pressed', 'true')
+    $('#selected').textContent = 'Clip ' + (clips.indexOf(clip) + 1)
+    take.pause()
+    URL.revokeObjectURL(take.src)
+    take.removeAttribute('src')
+    take.load()
+    take.hidden = true
+    if (canRecord) mic.textContent = ''
+    heard.value = ''
+    expected.value = clip.text ?? ''
+    verified.checked = Boolean(clip.verified)
+    manual()
+    saveText()
+    attach(reference, wav(samples, rate, clip))
+  }
+  for (const clip of clips) {
+    const button = clip.button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-pressed', 'false')
+    button.textContent = '▶  ' + timestamp(clip.start) + ' – ' + timestamp(clip.end)
+    clip.badge = document.createElement('span')
+    clip.badge.textContent = 'No text'
+    button.append(clip.badge)
+    button.onclick = () => {
+      choose(clip)
+      reference.currentTime = 0
+      reference.play().catch(() => { progress.textContent = 'Press play in the clip player.' })
+    }
+    list.append(button)
+  }
+  list.scrollTop = 0
+  choose(clips[0])
+}
+
+async function importEpisode(file) {
+  controls('loading')
+  try {
+    if (!file) {
+      const url = new URL($('#url').value)
+      if (url.protocol !== 'https:' && url.origin !== location.origin) throw new Error()
+      progress.textContent = 'Downloading episode…'
+      const response = await fetch(url, { credentials:'omit', referrerPolicy:'no-referrer',
+        signal: AbortSignal.timeout(90000) })
+      if (!response.ok) throw new Error()
+      file = await response.blob()
+    }
+    progress.textContent = 'Reading audio…'
+    const context = new OfflineAudioContext(1, 1, 16000)
+    const decoded = await context.decodeAudioData(await file.arrayBuffer())
+    progress.textContent = 'Finding pauses…'
+    await new Promise(resolve => setTimeout(resolve, 30))
+    const samples = decoded.getChannelData(0)
+    const clips = segment(samples, decoded.sampleRate)
+    if (!clips.length) {
+      progress.textContent = 'No sound found. Choose another file.'
+      return
+    }
+    showClips(samples, decoded.sampleRate, clips)
+    progress.textContent = clips.length + (clips.length === 1 ? ' clip' : ' clips') +
+      ' · Tap to play. Switching clips clears your take and transcript.'
+  } catch {
+    progress.textContent = file ? 'Cannot read this audio. Try a shorter MP3 or WAV file.' :
+      'Link unavailable. Choose the downloaded episode file above.'
+  } finally {
+    controls()
+  }
+}
+$('#file').onchange = event => {
+  const file = event.target.files[0]
+  if (file) importEpisode(file)
+  event.target.value = ''
+}
+$('#download').onclick = () => importEpisode()

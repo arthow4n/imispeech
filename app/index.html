@@ -12,11 +12,20 @@
 </header>
 <form autocomplete="off" onsubmit="return false">
 <section>
-  <h2>Reference</h2>
-  <p>Choose a short clip and enter the words you’ve checked against it.</p>
+  <h2>Import an episode</h2>
+  <p>Choose audio you have permission to use. We’ll find clips on this device.</p>
   <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
+  <details><summary>Use a direct audio link</summary>
+    <p>The host will receive a download request. Use a public HTTPS audio URL.</p>
+    <input id="url" aria-label="Episode audio URL" type="url" placeholder="https://…/episode.mp3">
+    <button id="download" type="button">Import link</button>
+  </details>
+  <p id="progress" role="status"></p>
+  <div id="clips" aria-label="Practice clips" role="group"></div>
+  <h2 id="selected">Reference</h2>
   <audio id="reference" aria-label="Reference player" controls hidden></audio>
-  <label>Expected words<textarea id="expected" maxlength="1500" placeholder="Enter verified text"></textarea></label>
+  <label>Expected words<textarea id="expected" maxlength="1500" placeholder="Type the words in this clip"></textarea></label>
+  <label><input id="verified" type="checkbox"> I checked these words against the clip</label>
 </section>
 <section>
   <h2>Your voice</h2>

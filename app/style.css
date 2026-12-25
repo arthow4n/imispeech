@@ -30,3 +30,10 @@ tbody tr:not(.same) { background:#fef2dc }
   header label { display:grid }
   table { font-size:13px }
 }
+summary { cursor:pointer; padding:6px 0 12px }
+#url { padding:10px; margin-bottom:8px }
+#verified { width:18px; height:18px; vertical-align:middle; margin:12px 3px 12px 0 }
+#clips { max-height:172px; overflow:auto; margin:0 0 14px }
+#clips button { display:flex; text-align:left; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-bottom:5px; font-size:14px }
+#clips button[aria-pressed=true] { background:#184e48; color:white }
+#progress { margin-top:10px }
