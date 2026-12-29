@@ -1,7 +1,8 @@
+import { forLanguage } from './checkpoint.mjs'
 import { measure } from './acoustics.mjs'
 import { portion } from './clips.mjs'
 import { feedback, timing } from './feedback.mjs'
-import { warmup, recognize } from './speech.mjs'
+import { primeWorker, warmup, recognize } from './speech.mjs'
 import { capture, microphoneProblem } from './capture.mjs'
 import { decode, loadClip, rate } from './import.mjs'
 import { createPlayer } from './player.mjs'
@@ -12,6 +13,7 @@ import { provenance, details } from './credits.mjs'
 const $ = id => document.getElementById(id)
 let catalog, pack, clip, reference, referenceStats, loading
 let cancelMic, recording = '', error = '', hideWords = false
+let neighborTimer
 let engine, engineError = ''
 const spoken = new Map()
 const playback = createPlayer(() => {
@@ -20,11 +22,11 @@ const playback = createPlayer(() => {
 },message => { error = message; render() })
 
 function privacy() {
-  const mb = pack.locale.toLowerCase().split('-')[0] === 'sv' ? 150 : 65
+  const mb = forLanguage(new Intl.Locale(pack.locale).language).downloadMB
   const ready = engine?.ready && engine.locale === pack.locale
   $('privacyText').textContent = ready
-    ? 'Your recordings stay here. Recognition can mishear either voice.'
-    : 'First listen loads about '+mb+' MB. Your recordings stay on this device.'
+    ? 'Recordings stay on this device. Recognition can mishear either voice.'
+    : 'First use loads about '+mb+' MB for speech recognition. Recordings stay here.'
   $('retryEngine').hidden = !engineError || !!clip.take?.error || !!clip.error
 }
 
@@ -32,17 +34,27 @@ function prepare(locale) {
   if (engine?.locale === locale) return engine.job
   const token = engine = {locale,ready:false}
   engineError = ''
+  $('engine').hidden = false
   $('engine').textContent = 'Preparing on-device speech…'
   privacy()
-  token.job = warmup(locale,progress => {
-    if (engine === token) $('engine').textContent = progress
+  const meter = $('engineProgress')
+  meter.removeAttribute('value')
+  meter.hidden = false
+  token.job = warmup(locale,(message,fraction) => {
+    if (engine !== token) return
+    $('engine').textContent = message
+    if (fraction === undefined) meter.removeAttribute('value')
+    else meter.value = fraction
   }).then(() => {
     if (engine !== token) return
     token.ready = true
+    meter.hidden = true
     $('engine').textContent = ''
+    $('engine').hidden = false
     privacy()
   }).catch(e => {
     if (engine === token) {
+      meter.hidden = true
       engine = null
       engineError = e.message
       $('engine').textContent = engineError
@@ -108,13 +120,13 @@ function render() {
   $('retryRef').textContent = !reference ? 'Retry audio' : 'Retry transcription'
   $('refStatus').textContent = provenance(pack,clip)
   $('refLength').textContent = length(clip)
-  $('voiceTitle').textContent = previous ? 'Previous transcript' : 'Your take'
+  $('voiceTitle').textContent = previous || (recording && shown) ? 'Last result' : 'Your take'
   $('mine').hidden = !take
   $('pair').hidden = !take?.samples || !!recording
   $('takeLength').textContent = take?.samples && !previous ? (take.samples.length/rate).toFixed(1)+' s' : ''
   $('heard').hidden = !shown?.text
   marked('heard',shown?.text || '',result?.take)
-  $('observation').hidden = !result || previous
+  $('observation').hidden = !result
   $('observation').textContent = result?.summary || ''
   const time = !previous && (!result || result.groups.length === 0 || take?.stats?.clipped)
     ? timing(referenceStats,take?.stats) : ''
@@ -132,20 +144,40 @@ function render() {
   $('engine').hidden = !!engineError && (clip.error === engineError || take?.error === engineError)
 }
 
-async function transcribe(target, samples, isReference) {
+// For untimed material, prepare the next two labels while the learner is
+// reading. Only one neighboring clip may run at a time. Stop scheduling when
+// a take starts, the user leaves the page or the selection changes.
+function anticipate() {
+  clearTimeout(neighborTimer)
+  if (!pack.imported || !pack.samples || !clip.text || !engine?.ready || engine.locale !== pack.locale || recording ||
+      document.hidden || clip.take?.inFlight || $('importer').open) return
+  const position = pack.clips.indexOf(clip)
+  const neighbor = pack.clips.slice(position+1,position+3)
+    .find(item => !item.text && !item.error && !item.inFlight)
+  if (!neighbor) return
+  const job = loading
+  neighborTimer = setTimeout(() => {
+    if (job !== loading || recording || document.hidden || clip.take?.inFlight || $('importer').open) return
+    transcribe(neighbor,portion(pack.samples,rate,neighbor),true,true)
+  },1250)
+}
+
+async function transcribe(target, samples, isReference, background = false) {
   if (target.inFlight) return
-  const session = clip
+  const session = isReference ? target : clip
+  const task = loading
   const locale = pack.locale
   const refresh = () => {
     if (clip === session && (isReference || target === session.take)) render()
   }
   target.inFlight = true
   target.error = ''
-  target.progress = isReference ? 'Finding the words…' : 'Transcribing this take…'
+  target.progress = isReference ? 'Finding the words…' : engine?.ready
+    ? 'Transcribing this take…' : 'Your take is ready to replay.'
   refresh()
   try {
     await prepare(locale)
-    if (target !== session && target !== session.take) return
+    if (isReference ? task !== loading && clip !== session : target !== session.take) return
     const result = await recognize(samples,locale,() => {
       target.progress = isReference ? 'Transcribing the reference…' : 'Transcribing this take…'
       refresh()
@@ -156,10 +188,16 @@ async function transcribe(target, samples, isReference) {
     else if (session.take === target) session.previous = null
   } catch (e) {
     target.error = e.message
+    if (/timed out|could not start|download failed/i.test(e.message) && engine?.locale === locale) {
+      engine = null
+      engineError = e.message
+      $('engine').textContent = engineError
+    }
   } finally {
     target.inFlight = false
     target.progress = ''
     refresh()
+    if ((task === loading || clip === session) && (!background || target.text)) anticipate()
   }
 }
 
@@ -170,10 +208,13 @@ async function choose(collection,index,play = false) {
     if (play) playback.playReference()
     return
   }
+  clearTimeout(neighborTimer)
   loading?.abort()
   const job = loading = new AbortController()
+  const timer = setTimeout(() => job.abort(),45000)
   pack = collection
   clip = selected
+  clip.error = ''
   error = ''
   reference = referenceStats = null
   playback.setReference(null)
@@ -189,12 +230,15 @@ async function choose(collection,index,play = false) {
     clip.error = ''
     render()
     if (!clip.text) transcribe(clip,reference,true)
+    else anticipate()
     if (play) playback.playReference()
   } catch {
     if (loading !== job) return
     clip.error = 'Could not load this recording. Check your connection and retry.'
-    error = clip.error
+    error = clip.text ? clip.error : ''
     render()
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -254,6 +298,7 @@ $('record').onclick = () => {
   }
   if (!reference || recording) return
   playback.stop()
+  clearTimeout(neighborTimer)
   error = ''
   recording = 'waiting'
   render()
@@ -304,10 +349,11 @@ $('reveal').onclick = $('show').onclick = () => { hideWords = !hideWords; render
 $('source').onclick = () => details(pack,clip)
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close()
 
+primeWorker()
 catalog = await library(choose)
 importer(catalog.hasFeed,playback.stop,collection => {
-  for (const old of spoken.keys()) if (pack.imported && pack.clips.includes(old)) spoken.delete(old)
-  catalog.add(collection)
+  const replaced = catalog.add(collection)
+  if (replaced) for (const item of replaced.clips) spoken.delete(item)
   choose(collection,collection.selected)
   window.scrollTo(0,0)
 })

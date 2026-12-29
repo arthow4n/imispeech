@@ -16,11 +16,19 @@ function start() {
   worker.onmessage = ({data}) => {
     const job = pending.get(data.id)
     if (!job) return
-    if (data.progress) return job.progress(data.progress)
+    if (data.progress) return job.progress?.(data.progress,data.fraction)
     if (data.reset) return reset(data.error)
     pending.delete(data.id)
     if (data.error) job.reject(new Error(data.error))
     else job.resolve(data)
+  }
+}
+
+// Load the small app worker while online. Its recognition library and model
+// stay unloaded until the learner plays, imports or records speech.
+export function primeWorker() {
+  if (window.Worker && window.WebAssembly) {
+    try { start() } catch { /* Report the failure on demand, with a retry. */ }
   }
 }
 

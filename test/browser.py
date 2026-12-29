@@ -29,6 +29,11 @@ class Assets(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def end_headers(self):
+        if getattr(self.server,'block_mic',False):
+            self.send_header('Permissions-Policy','microphone=()')
+        super().end_headers()
+
     def do_GET(self):
         if self.path == '/meny':
             # No requests to a broadcaster. Verify the metadata-only UI.
@@ -92,7 +97,7 @@ def microphone(root, tmp, language):
 
 
 @contextmanager
-def session(root,driver,wav,archive=False):
+def session(root,driver,wav,archive=False,discovery_case=False):
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Assets,directory=str(root))) as server:
         server.interrupted = False
         Thread(target=server.serve_forever,daemon=True).start()
@@ -118,6 +123,7 @@ def session(root,driver,wav,archive=False):
                 assert method == 'GET',method
                 parsed = urlparse(url)
                 assert (parsed.scheme in ('blob','data') or url.startswith(origin+'/')
+                        or (discovery_case and parsed.hostname=='show.invalid' and parsed.path in ['/','/talk/2/','/show.rss'])
                         or (archive and (parsed.hostname == 'archive.org' or
                             parsed.hostname.endswith('.archive.org')))),parsed.hostname
         finally:
@@ -140,7 +146,12 @@ def capture(page):
 
 def result(page):
     start = monotonic()
-    page.wait_for_selector('#observation:visible, #retryTake:visible, #retryRef:visible', timeout=270000)
+    page.wait_for_function('''() => {
+      const node = id => document.getElementById(id)
+      return !node('retryTake').hidden || !node('retryRef').hidden ||
+        (!node('observation').hidden && !node('activity').textContent &&
+         node('voiceTitle').textContent === 'Your take')
+    }''',timeout=270000)
     assert page.is_visible('#observation'),(page.inner_text('#expected'),page.inner_text('#errors'))
     assert page.inner_text('#heard').strip()
     print('Feedback after capture',round(monotonic()-start,2),'s',page.inner_text('#refStatus'),
@@ -159,7 +170,13 @@ def check_layout(page):
 
 def link(page,url):
     page.tap('#add')
-    page.fill('#url',url)
+    if page.url.startswith('https://'):
+        page.evaluate('text=>navigator.clipboard.writeText(text)',url)
+        page.focus('#url')
+        page.keyboard.press('Control+v')
+        assert page.input_value('#url') == url
+    else:
+        page.fill('#url',url)
     page.tap('#download')
     page.wait_for_selector('.episode, #retryImport:visible',timeout=60000)
     assert page.is_visible('.episode'),page.inner_text('#progress')
@@ -203,6 +220,7 @@ def first_use(page,ctx,origin,server):
     page.tap('#record')
     page.wait_for_selector('#record.listening')
     assert page.is_visible('#heard') and page.inner_text('#expected') == original
+    assert page.inner_text('#voiceTitle') == 'Last result'
     page.wait_for_selector('#record:not(.listening):enabled')
     result(page)
     if page.is_visible('#following'):
@@ -222,6 +240,9 @@ def first_use(page,ctx,origin,server):
     capture(page)
     result(page)
     if page.is_visible('#following'):
+        # A neighboring untimed phrase is transcribed during idle time.
+        page.wait_for_function('''() => document.querySelectorAll('#clips button')[1]
+          ?.textContent.includes('Machine transcript')''',timeout=90000)
         page.tap('#following')
         page.wait_for_selector('#expected:not(.pending):not(.error)',timeout=150000)
     if page.get_attribute('#feed','hidden') is None:
@@ -290,6 +311,77 @@ def english(page,ctx,origin,server,wav):
     print('English locale and synthetic speech file passed.',flush=True)
 
 
+def limitations(page,ctx,origin,server):
+    # Browser capabilities only. No transcript or microphone implementation
+    # is simulated by page script.
+    server.block_mic = True
+    page.reload()
+    page.wait_for_selector('#listen:enabled')
+    assert page.is_disabled('#record') and 'blocks the microphone' in page.inner_text('#errors')
+    server.block_mic = False
+    page.add_init_script('''
+      Object.defineProperty(window,'MediaRecorder',{value:undefined})
+      Object.defineProperty(window,'Worker',{value:undefined})
+      Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Disabled','SecurityError')}})
+    ''')
+    # Use a fresh HTML response so a 304 cannot carry the previous policy.
+    page.goto(origin+'/?features=limited')
+    page.wait_for_selector('#listen:enabled')
+    assert page.is_disabled('#record') and 'cannot record' in page.inner_text('#errors'),page.inner_text('#errors')
+    play(page,'#listen')
+    page.wait_for_selector('#retryEngine')
+    assert 'unavailable' in page.inner_text('#engine')
+    page.tap('#save')
+    assert 'until reload' in page.inner_text('#saveState')
+    page.tap('#browse')
+    page.tap('[data-mode=saved]')
+    assert page.locator('#clips button').count() == 1
+    page.tap('[data-mode=all]')
+    for width,height in [(320,568),(700,350),(540,310),(412,915)]:
+        page.set_viewport_size({'width':width,'height':height})
+        assert page.locator('#sheet').evaluate('el=>el.scrollWidth <= el.clientWidth+1')
+        assert page.locator('#library').evaluate('el=>el.scrollHeight <= el.clientHeight+1 || getComputedStyle(el).overflowY==="auto"')
+        page.locator('#stories').scroll_into_view_if_needed()
+        assert page.locator('#stories').evaluate('''el=>{
+          const {x,y,width,height} = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(x+width/2,y+height/2))
+        }'''),width
+        page.locator('#closeLibrary').scroll_into_view_if_needed()
+    page.tap('#closeLibrary')
+    for bad,reason in [('https://static-cdn.sr.se/episode.mp3','Sveriges Radio'),
+                       ('https://dummy:password@example.invalid/rss','HTTPS')]:
+        page.tap('#add')
+        page.fill('#url',bad)
+        page.tap('#download')
+        page.wait_for_selector('#retryImport')
+        assert reason in page.inner_text('#progress')
+        page.tap('#importer [data-close]')
+    print('Microphone policy, missing features, storage denial, small screens and blocked links passed.',flush=True)
+
+
+def discovery(page,ctx,origin,server):
+    # A synthetic publisher only. No changes to app requests, models or results.
+    page.route('https://show.invalid/**',lambda route: route.fulfill(
+        content_type='application/rss+xml' if route.request.url.endswith('show.rss') else 'text/html',
+        headers={'Access-Control-Allow-Origin':'*'},
+        body='''<rss><channel>
+          <item><title>Sample one</title><link>https://show.invalid/talk/1</link>
+            <enclosure url="https://show.invalid/one.wav" type="audio/wav"/></item>
+          <item><title>Sample two</title><link>https://show.invalid/talk/2</link>
+            <enclosure url="https://show.invalid/two.wav" type="audio/wav"/></item>
+        </channel></rss>''' if route.request.url.endswith('show.rss') else '''<!doctype html><head>
+            <link rel="alternate" type="application/rss+xml" href="/show.rss">
+            <script>throw new Error('Do not run code from a publisher.')</script>
+            </head><body><img src="https://images.invalid/pixel"></body>'''))
+    link(page,'https://show.invalid/talk/2/?utm_source=test')
+    assert page.locator('.episode').count()==1 and 'Sample two' in page.inner_text('#episodes')
+    page.tap('#importer [data-close]')
+    link(page,'https://show.invalid/')
+    assert page.locator('.episode').count()==2
+    page.tap('#importer [data-close]')
+    print('Advertised RSS and individual episode detection passed with synthetic metadata.',flush=True)
+
+
 def archive_test(page,ctx,origin,server):
     ctx.grant_permissions(['microphone'],origin=origin)
     for i,source in enumerate(['https://librivox.org/rss/17645',
@@ -313,7 +405,8 @@ def archive_test(page,ctx,origin,server):
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--app',type=Path,default=Path(os.environ.get('APP_DIR','app')))
-    parser.add_argument('--cases',nargs='+',choices=['first','recovery','english'],default=['first','recovery','english'])
+    parser.add_argument('--cases',nargs='+',choices=['first','recovery','english','limitations','discovery'],
+                        default=['first','recovery','english','limitations','discovery'])
     parser.add_argument('--archive',action='store_true',help='Also fetch the two reviewed LibriVox readings')
     args = parser.parse_args()
     cache = os.getenv('SPEECH_CACHE')
@@ -322,9 +415,10 @@ if __name__ == '__main__':
         root = assets(folder,args.app.resolve(),Path(cache).resolve() if cache else None)
         for case in args.cases+(['archive'] if args.archive else []):
             wav = microphone(root,folder,'en' if case=='english' else 'sv')
-            with session(root,browser,wav,case=='archive') as fixture:
+            with session(root,browser,wav,case=='archive',case=='discovery') as fixture:
                 print(case,'Pixel 9 emulation, fresh profile',flush=True)
                 if case=='english':
                     english(*fixture,wav)
                 else:
-                    {'first':first_use,'recovery':recovery,'archive':archive_test}[case](*fixture)
+                    {'first':first_use,'recovery':recovery,'archive':archive_test,
+                     'limitations':limitations,'discovery':discovery}[case](*fixture)

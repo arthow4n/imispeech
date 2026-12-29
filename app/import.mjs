@@ -1,6 +1,6 @@
 import { segment, inspectClip, portion } from './clips.mjs'
-import { route, episodes, cues, sentences, broadcaster, publicUrl } from './podcast.mjs'
-import { metadataUrl, chapters, readingLink } from './book.mjs'
+import { route, episodes, cues, sentences, broadcaster, publicUrl, advertisedFeed, samePage } from './podcast.mjs'
+import { metadataUrl, chapters, readingLink, possibleReading } from './book.mjs'
 
 export const rate = 16000
 const audioLimit = 90 * 1024 * 1024
@@ -58,7 +58,7 @@ export async function findEpisodes(input, signal, status) {
       const episode = items.find(item => item.chapter === reading.chapter)
       if (episode) return {episode}
     }
-    return {items, message:'Two Swedish stories · LibriVox'}
+    return {items, message:'Choose a Swedish story · LibriVox'}
   }
   let source
   try { source = route(input,origin) } catch (e) { throw new ImportError(e.message) }
@@ -74,6 +74,15 @@ export async function findEpisodes(input, signal, status) {
   if (!source.feed && /^audio\//i.test(response.headers.get('Content-Type'))) {
     return {episode:{audio:source.rss,response}}
   }
+  let page
+  if (!source.feed && /^text\/html\b/i.test(response.headers.get('Content-Type'))) {
+    page = response.url
+    const html = await (await read(response,textLimit)).text()
+    const rss = advertisedFeed(html,page,origin)
+    if (!rss || rss === page) throw new ImportError('No podcast feed found on this page. Try a feed link or an audio file.')
+    status('Opening the published feed…')
+    response = await request(rss,signal)
+  }
   const saved = response.headers.get('X-Feed-Source') === 'saved'
   let items
   const text = await (await read(response,textLimit)).text()
@@ -82,9 +91,17 @@ export async function findEpisodes(input, signal, status) {
   if (source.feed) {
     for (const item of items) item.restricted = true
     const match = source.path && items.find(item => item.link && new URL(item.link).pathname === source.path)
+    if (source.path && !match) {
+      throw new ImportError('This episode is outside the available Meny catalog. Open it at Sveriges Radio.')
+    }
     if (match) items = [match]
-    const message = (saved ? 'Saved titles. ' : '') + 'Meny audio can only be opened at Sveriges Radio here.'
+    const message = (saved ? 'Saved Meny titles only. ' : 'Meny titles only. ') +
+      'Tap a title to listen at Sveriges Radio.'
     return {items,message}
+  }
+  if (page) {
+    const matches = items.filter(item => samePage(item.link,page))
+    if (matches.length === 1) return {items:matches,message:'Episode found'}
   }
   return {items,message:'Choose an episode'}
 }
@@ -105,8 +122,54 @@ export function prepareClips(samples, captions = []) {
   const rated = clips => clips.map(clip => ({...clip,...inspectClip(samples,rate,clip)}))
     .filter(clip => clip.rank > 0)
   const timed = rated(captions)
-  if (timed.length) return timed
-  return rated(segment(samples,rate))
+  if (!timed.length) return rated(segment(samples,rate))
+  // Preserve exact caption boundaries. Fill only substantial uncovered regions,
+  // keeping their text missing until it has actually been recognized.
+  const clips = []
+  let cursor = 0
+  function gap(end) {
+    if (end-cursor < 1.6) return
+    const start = Math.round(cursor*rate)/rate
+    const region = portion(samples,rate,{start,end})
+    const extra = segment(region,rate).map(part => ({start:start+part.start,end:start+part.end}))
+    clips.push(...rated(extra))
+  }
+  for (const cue of timed) {
+    gap(cue.start)
+    clips.push(cue)
+    cursor = Math.max(cursor,cue.end)
+  }
+  gap(samples.length/rate)
+  return clips
+}
+
+// Leave all clips in chronological order. On long, untimed recordings, open
+// on a short passage with a distinct pause on each side, past likely credits.
+// Keep the highest-ranked original cut if there is no such early passage.
+export function startingClip(clips,duration) {
+  if (!clips.length) return -1
+  const best = clips.reduce((a,b) => a.rank >= b.rank ? a : b)
+  if (duration >= 120 && best.rank === 3 && !clips.some(c=>c.text)) {
+    const first = clips.findIndex((clip,i) =>
+      clip.start >= 15 && clip.start <= 90 && clip.rank === 3 &&
+      clip.end-clip.start >= 2 && clip.end-clip.start <= 5 &&
+      i > 0 && i+1 < clips.length && clip.start-clips[i-1].end >= .12 &&
+      clips[i+1].start-clip.end >= .12)
+    if (first !== -1) return first
+  }
+  return clips.indexOf(best)
+}
+
+// A locally prepared feed must retain its attribution and language, even
+// after a previous import in a different language. Never trust a feed title.
+function builtIn(url) {
+  if (!url) return
+  const {origin:host,pathname} = new URL(url)
+  if (host !== origin) return
+  if (pathname === '/everyday.wav') return 'synthetic'
+  if (pathname === '/swedish.wav') return 'fleurs'
+  if (pathname === '/voices/debate.mp3') return 'rixvox'
+  if (/^\/voices\/(everyday|opinions|stories|expressions)\.mp3$/.test(pathname)) return 'nst'
 }
 
 // A reviewed chapter can be half an hour long. Load only the chosen
@@ -117,9 +180,10 @@ async function clipAudio(pack, clip, signal, status) {
   if (pack.windows?.has(clip)) return pack.windows.get(clip)
   const span = clip.slice
   const headers = span ? {Range:'bytes='+span.from+'-'+(span.to-1)} : undefined
-  const response = await request(pack.url,signal,headers)
-  const partial = response.status === 206 && span
-  const bytes = await (await read(response,partial ? 200000 : audioLimit,status)).arrayBuffer()
+  const response = pack.file ? null : await request(pack.url,signal,headers)
+  const partial = Boolean(span && (pack.file || response.status === 206))
+  const bytes = pack.file ? await pack.file.slice(span.from,span.to).arrayBuffer()
+    : await (await read(response,partial ? 200000 : audioLimit,status)).arrayBuffer()
   if (span && await sha256(bytes) !== (partial ? span.hash : pack.hash)) {
     throw new ImportError('The recording has changed. Choose another story.')
   }
@@ -149,8 +213,10 @@ async function readingEdition(episode,signal,status) {
   status('Finding complete sentences…')
   const edition = (await (await request('readings.json',signal)).json())[episode.chapter]
   if (!edition?.clips?.length || !edition.clips.every(clip => clip.slice)) return null
+  if (episode.file && await sha256(await episode.file.arrayBuffer()) !== edition.hash) return null
+  if (signal.aborted) throw signal.reason
   const clips = edition.clips.map(clip => ({...clip, source:'Book text · matched audio',hint:'Sentence'}))
-  const pack = {title:episode.title,locale:'sv-SE',credit:'librivox',url:episode.audio,
+  const pack = {title:episode.title,locale:'sv-SE',credit:'librivox',url:episode.audio,file:episode.file,
     windows:new Map(),hash:edition.hash,clips,selected:0}
   status('Getting the first passage…')
   await loadClip(pack,clips[0],signal,status)
@@ -179,6 +245,17 @@ export async function importSpeech(episode, locale, signal, status) {
     if (prepared) return prepared
   }
   let file = episode.file
+  const possible = file && possibleReading(file.size)
+  if (possible) {
+    try {
+      const prepared = await readingEdition({...possible,file},signal,status)
+      if (prepared) return prepared
+    } catch {
+      // Missing optional index or unsupported partial MP3 decoding. The
+      // unmodified user file can still take the general local import path.
+      if (signal.aborted) throw signal.reason
+    }
+  }
   if (!file) {
     status('Getting audio…')
     const response = episode.response || await request(episode.audio,signal)
@@ -209,7 +286,9 @@ export async function importSpeech(episode, locale, signal, status) {
   if (signal.aborted) throw signal.reason
   const clips = prepareClips(samples,captions)
   if (!clips.length) throw new ImportError('No clear audio found. Try another recording.')
-  const best = clips.reduce((a,b) => a.rank >= b.rank ? a : b)
-  return {title:episode.title || file.name || 'Imported audio', locale:episode.chapter ? 'sv-SE' : locale,
-    credit:episode.credit || 'import', samples, clips, selected:clips.indexOf(best)}
+  const known = builtIn(episode.audio)
+  const title = episode.title || file.name || (known === 'synthetic' ? 'Synthetic Swedish' : 'Imported audio')
+  return {title,locale:episode.chapter || known ? 'sv-SE' : locale,credit:episode.credit || known || 'import',
+    samples,clips,selected:startingClip(clips,duration)}
+
 }

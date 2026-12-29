@@ -29,8 +29,11 @@ export function feedback(expected, heard, locale) {
   if (groups.length) {
     const {reference, take} = groups[0]
     const excerpt = words => '“' + words.slice(0,5).join(' ') + (words.length > 5 ? '…' : '') + '”'
+    const digits = words => words.some(word => /\p{Nd}/u.test(word))
     if (!take.length) summary = excerpt(reference) + ' is missing from the transcript.'
     else if (!reference.length) summary = 'The transcript adds ' + excerpt(take) + '.'
+    else if (digits(take) !== digits(reference))
+      summary = 'Numbers can appear as words or digits. Listen to the highlighted part.'
     else summary = 'The recognizer heard ' + excerpt(take) + ' for ' + excerpt(reference) + '.'
     if (!rows.some(row => row[2] === 'Same') && rows.length > 3)
       summary = 'Different words came through. Listen to both takes.'
@@ -43,12 +46,18 @@ export function feedback(expected, heard, locale) {
 export function timing(reference, take) {
   if (!reference || !take) return ''
   const format = value => value.toFixed(1) + ' s'
-  const difference = Math.abs(take.span - reference.span)
   if (take.clipped) return 'Loud peaks in your take. Try moving back from the mic.'
-  if (difference < Math.max(.36,reference.span * .18)) return 'Similar speaking time.'
+  // Phone gain and noise suppression move the edges of soft sounds. Only
+  // describe a difference when quieter and louder frames tell the same story.
+  const outer = stats => Number.isFinite(stats.end-stats.start) ? stats.end-stats.start : stats.span
+  const audible = outer(take)-outer(reference)
+  const strong = take.span-reference.span
+  if (audible*strong <= 0 || Math.min(Math.abs(audible),Math.abs(strong)) < Math.max(.36,reference.span * .18))
+    return 'Similar speaking time.'
+  const difference = Math.abs((audible+strong)/2)
   const breaks = data => (data.pauses || []).filter(pause => pause.end-pause.start >= .5).length
   if (breaks(take) > breaks(reference) && take.span > reference.span)
     return 'Your take has an extra pause of at least half a second.'
-  return 'Your take sounds about ' + format(difference) +
+  return 'Your speech lasted about ' + format(difference) +
     (take.span > reference.span ? ' longer.' : ' shorter.')
 }

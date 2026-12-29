@@ -32,6 +32,33 @@ export function route(input, origin) {
   return {rss:url.href}
 }
 
+// Standard HTML feed discovery. Template contents remain inert, so scripts,
+// images and other embeds on the show page never become part of the app.
+export function advertisedFeed(html, base, origin) {
+  const template = document.createElement('template')
+  template.innerHTML = html.slice(0,262144).split(/<\/head\s*>/i,1)[0]
+  for (const link of template.content.querySelectorAll('link[href]')) {
+    const rel = link.getAttribute('rel')?.toLowerCase().split(/\s+/)
+    if (!rel?.includes('alternate') || !/^application\/rss\+xml\b/i.test(link.getAttribute('type'))) continue
+    const url = publicUrl(link.getAttribute('href'),base,origin)
+    if (url && !broadcaster(url)) return url.href
+  }
+  return null
+}
+
+export function samePage(a,b) {
+  if (!a || !b) return false
+  const key = value => {
+    const url = new URL(value)
+    for (const name of [...url.searchParams.keys()]) {
+      if (/^(utm_.*|fbclid|gclid)$/i.test(name)) url.searchParams.delete(name)
+    }
+    url.searchParams.sort()
+    return url.origin + url.pathname.replace(/\/$/,'') + url.search
+  }
+  return key(a) === key(b)
+}
+
 export function episodes(xml, base, origin) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('This feed format is unsupported.')
   const doc = new DOMParser().parseFromString(xml, 'application/xml')

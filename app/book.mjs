@@ -17,6 +17,14 @@ const stories = {
 const filename = id => 'valdaberattelser_'+id+'_lagerlof_64kb.mp3'
 const media = id => archive+'download/'+book.item+'/'+filename(id)
 
+// Size only narrows the search. The full file hash must match locally before
+// any text or timestamps from the index can be used.
+export function possibleReading(bytes) {
+  for (const [chapter, story] of Object.entries(stories))
+    if (story.bytes === bytes) return {chapter,title:story.title}
+  return null
+}
+
 export function readingLink(input) {
   let url
   try { url = new URL(input) } catch { return null }

@@ -1,14 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createHash} from 'node:crypto'
-import {book,chapters,readingLink} from '../app/book.mjs'
+import {book,chapters,readingLink,possibleReading} from '../app/book.mjs'
 import {bookText,sentenceIndex,packetRange} from '../tools/readings.mjs'
-import {prepareClips} from '../app/import.mjs'
+import {prepareClips,startingClip} from '../app/import.mjs'
 
 const ruben = 'valdaberattelser_03_lagerlof_64kb.mp3'
 const data = {metadata:{identifier:book.item,date:'2023-04-09'},
   files:[{name:ruben,sha1:'eddcc940e0872db856f985f0723662c1630889d7',size:'10693290'},
     {name:'other.mp3',sha1:'abc',size:'100'}]}
+
+test('the local reading candidate does not contain a remote URL or a transcript', () => {
+  assert.deepEqual(possibleReading(10693290),{chapter:'03',title:'Morbror Ruben'})
+  assert.equal(possibleReading(10693291),null)
+})
+
+test('long recordings can start beyond the credits without deleting or reordering anything', () => {
+  const cuts = [[2,5],[6,9],[10,17],[17,20],[21,24],[25,31]].map(([start,end])=>({start,end,rank:3}))
+  assert.equal(startingClip([],0),-1)
+  assert.equal(startingClip(cuts,48),0)
+  assert.equal(startingClip(cuts,250),4)
+  assert.deepEqual(cuts.map(c=>c.start),[2,6,10,17,21,25])
+  cuts[0].text = 'A supplied caption.'
+  assert.equal(startingClip(cuts,250),0)
+  cuts[1].rank = 5
+  assert.equal(startingClip(cuts,250),1)
+})
 
 test('book, podcast, archive and chapter links resolve only to reviewed material', () => {
   for (const link of [book.page,book.rss+'/',book.page+'?ref=other','https://archive.org/details/'+book.item])
@@ -36,6 +53,12 @@ test('printed matching needs a complete and unambiguous sentence', () => {
   assert.throws(()=>bookText('No matching title','A','B'))
 })
 
+test('dialogue stays readable when an isolated sentence cuts across quotation marks', () => {
+  const match = sentenceIndex('” -- ‘Kanske’, sa hon, ‘är vi där snart? “Vi är här”, sa han.')
+  assert.equal(match('Kanske sa hon är vi där snart'),'Kanske, sa hon, är vi där snart?')
+  assert.equal(match('vi är här sa han'),'Vi är här, sa han.')
+})
+
 test('a checksummed interval includes playback context and compensates for codec delay', () => {
   const packets = Array.from({length:30},(_,i)=>({pos:10*i,pts_time:i}))
   const bytes = Buffer.alloc(300,3)
@@ -52,7 +75,9 @@ test('timed text remains distinct from acoustic candidates and silence is exclud
   const text = [{start:.1,end:2.45,text:'En bra mening.',source:'Publisher captions'},
     {start:2.6,end:3.1,text:'Silent.'}]
   const timed = prepareClips(samples,text)
-  assert.equal(timed.length,1)
+  assert.equal(timed.length,2)
+  assert.equal(timed[1].text,undefined)
+  assert.ok(timed[1].start >= 3.1)
   assert.equal(timed[0].source,'Publisher captions')
   assert.equal(timed[0].hint,'Sentence')
   const inferred = prepareClips(samples,[])

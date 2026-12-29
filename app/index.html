@@ -58,6 +58,7 @@
           <button id="reveal" class="icon" aria-label="Hide words" aria-pressed="false"><svg><use href="#eye"/></svg></button>
           <button id="save" class="icon" aria-label="Save clip" aria-pressed="false"><svg><use href="#bookmark"/></svg></button>
         </div>
+        <div id="saveState" role="status"></div>
         <div class="textArea">
           <p id="expected" dir="auto">Getting your first clip…</p>
           <button id="show" hidden>Show words</button>
@@ -72,7 +73,7 @@
           <button id="speed" aria-label="Change listening speed">1×</button>
         </div>
         <div class="sourceRow">
-          <button id="source"><span id="refStatus">Swedish</span><svg><use href="#info"/></svg></button>
+          <button id="source" aria-haspopup="dialog"><span id="refStatus">Swedish</span><svg><use href="#info"/></svg></button>
           <button id="context" hidden><svg><use href="#play"/></svg>In context</button>
         </div>
       </section>
@@ -83,12 +84,15 @@
           <button id="mine" class="ghost" hidden><svg><use href="#play"/></svg>Play mine</button>
         </div>
         <p id="heard" dir="auto" aria-live="polite" hidden></p>
-        <p id="observation" hidden></p>
+        <p id="observation" role="status" hidden></p>
         <p id="timing" class="meta" hidden></p>
         <p id="prompt">Listen, then say the same line. Recording stops when you pause.</p>
         <p id="activity" role="status"></p>
+        <p id="engine"></p>
+        <progress id="engineProgress" aria-label="Loading speech recognition" hidden></progress>
         <div id="errors" role="alert"></div>
         <div class="retryRow">
+          <button id="retryEngine" class="retry" hidden>Retry speech recognition</button>
           <button id="retryTake" class="retry" hidden>Retry transcription</button>
           <button id="restore" class="retry" hidden>Previous take</button>
         </div>
@@ -103,10 +107,8 @@
       </section>
     </article>
     <div class="privacy">
-      <svg><use href="#lock"/></svg><span id="privacyText">First listen loads about 150 MB. Your recordings stay on this device.</span>
+      <svg><use href="#lock"/></svg><span id="privacyText">First use loads about 100 MB for speech recognition. Recordings stay here.</span>
     </div>
-    <p id="engine" role="status"></p>
-    <button id="retryEngine" class="retry" hidden>Retry speech download</button>
     <noscript>ImiSpeech needs JavaScript to play audio and record on this device.</noscript>
   </section>
   <aside id="wide">
@@ -139,7 +141,7 @@
   </div>
   <div class="inner">
     <form id="linkForm" autocomplete="off">
-      <label for="url">Podcast feed or audio link</label>
+      <label for="url">Podcast, book or audio link</label>
       <div class="field"><input type="url" id="url" placeholder="Paste an HTTPS link" inputmode="url" autocorrect="off" spellcheck="false" required>
         <button class="primary" id="download" type="submit">Open</button>
       </div>
@@ -178,7 +180,8 @@
     <h3>What the comparison means</h3>
     <p>Highlights show where the words differ. The recognizer can mishear either voice. A difference alone cannot tell you how you pronounced a word. Timing estimates the span of speech, leaving out quiet edges.</p>
     <h3>On this device</h3>
-    <p id="retention">Speech recognition runs here. Recordings and imported clips clear on reload. Saved starter clips are remembered on this device when storage allows.</p>
+    <p id="retention">Speech recognition runs here. This tab keeps the 16 most recent recorded clips and one imported collection. Reloading clears them. The browser can keep the speech software, model files and starter bookmarks for your next visit.</p>
+    <p><a href="licenses.txt" rel="noreferrer" target="_blank">Speech software and licenses</a></p>
   </div>
 </dialog>
 </body>

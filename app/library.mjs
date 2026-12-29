@@ -19,6 +19,7 @@ export async function library(onChoose) {
   const select = $('collection')
   const query = $('query')
   const small = matchMedia('(max-width:900px)')
+  let notice
   let active, index, mode = 'all', nextId = 0
 
   function move() {
@@ -102,7 +103,10 @@ export async function library(onChoose) {
     mode = 'all'
     draw()
     if (small.matches) $('sheet').showModal()
-    else select.focus()
+    else {
+      select.focus()
+      try { select.showPicker?.() } catch { /* The native field is already focused. */ }
+    }
     const list = $('clips')
     const current = list.querySelector('[aria-pressed=true]')
     if (current) list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top
@@ -125,8 +129,13 @@ export async function library(onChoose) {
     const id = key(active,index)
     if (saved.has(id)) saved.delete(id)
     else saved.add(id)
+    let durable = !active.imported
     try { localStorage.setItem('imispeech-saved',JSON.stringify([...saved].filter(k=>!k.startsWith('import-')))) }
-    catch { /* Save in memory for this session. */ }
+    catch { durable = false }
+    clearTimeout(notice)
+    $('saveState').textContent = !saved.has(id) ? 'Removed from Saved' : durable
+      ? 'Saved on this device' : active.imported ? 'Saved until the next import or reload' : 'Saved until reload'
+    notice = setTimeout(() => { $('saveState').textContent = '' },1800)
     bookmark()
     draw()
   }
@@ -137,6 +146,7 @@ export async function library(onChoose) {
     initial:packs[0],
     hasFeed:catalog.length > 0,
     select(pack,i) {
+      $('saveState').textContent = ''
       active = pack
       index = i
       select.value = pack.id
@@ -151,6 +161,7 @@ export async function library(onChoose) {
       pack.imported = true
       const previous = packs.find(item => item.imported)
       if (previous) {
+        for (let i=recent.length-1; i>=0; i--) if (recent[i].startsWith('import-')) recent.splice(i,1)
         packs.splice(packs.indexOf(previous),1)
         for (const id of saved) if (id.startsWith('import-')) saved.delete(id)
       }
@@ -158,6 +169,7 @@ export async function library(onChoose) {
       mode = 'all'
       query.value = ''
       options()
+      return previous
     },
     listened() {
       const id = key(active,index)

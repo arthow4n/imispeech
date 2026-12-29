@@ -76,7 +76,7 @@ export function createPlayer(onListen, onError) {
     const blob = audio instanceof Blob ? audio : wav(audio,rate,{start:0,end:audio.length/rate})
     const target = url = URL.createObjectURL(blob)
     player.src = url
-    player.playbackRate = id === 'listen' || id === 'context' ? speed : 1
+    player.playbackRate = speed
     if (id === 'listen' && start) player.currentTime = start * audio.length/rate
     player.play().then(() => {
       if (url === target) animate()
@@ -96,7 +96,8 @@ export function createPlayer(onListen, onError) {
   $('speed').onclick = () => {
     speed = speed === 1 ? .8 : speed === .8 ? .65 : 1
     $('speed').textContent = speed+'×'
-    if (mode === 'listen' || mode === 'context') player.playbackRate = speed
+    $('speed').setAttribute('aria-label','Listening speed '+speed+' times. Tap to change.')
+    if (mode) player.playbackRate = speed
   }
   seek.oninput = () => {
     const fraction = Number(seek.value)/1000

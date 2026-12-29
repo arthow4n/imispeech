@@ -16,8 +16,14 @@ The application license covers the project code. Each source below has its own t
 
 [Valda berättelser](https://librivox.org/valda-beraettelser-by-selma-lagerloef/), Selma Lagerlöf (1858–1940), edited by Jules Mauritzson, read by Anna Sofia Andersson for LibriVox. The [recordings](https://librivox.org/pages/public-domain/) and [printed edition](https://www.gutenberg.org/ebooks/51440) are in the US public domain. Check the terms applicable where you use them. Only *Morbror Ruben* and *Silvergruvan* from the publisher-linked [Internet Archive item](https://archive.org/details/valda_berattelser_2304_librivox) are indexed. The original recordings stay on the archive. The browser requests them directly with ordinary cross-origin checks.
 
-A book match requires a unique, complete printed sentence, quiet edges, useful duration and agreement with the local recognizer after normalizing case and punctuation. The preparation model is also used during practice. Agreement is a selection heuristic and cannot establish recognition accuracy on other speech.
+A book match requires a unique, complete printed sentence, quiet edges, useful duration and agreement with the local recognizer after normalizing case and punctuation. We check both the decoded passage and a quieter Opus copy with the same trimming as a recorded take. Dialogue marks, footnotes and leading paragraph dashes are removed for display. The preparation model is also used during practice. Agreement is a selection heuristic and cannot establish recognition accuracy on other speech.
+
+We also exclude known unstable cuts. The opening sentence at 24.2 seconds in *Morbror Ruben* produced different word endings across repeated browser captures of the same speech.
 
 ## Other imports
 
 A timed source can supply machine captions. Imported text and words inferred from the user's own audio keep distinct labels. The optional Meny catalog contains only [publisher RSS](https://public-api.sr.se/rss/meny) metadata. No Sveriges Radio audio is included or relayed.
+
+## Recognition dependencies
+
+The Swedish model is the [ONNX conversion](https://huggingface.co/onnx-community/kb-whisper-tiny-ONNX) of [KB-Whisper Tiny](https://huggingface.co/KBLab/kb-whisper-tiny) from the National Library of Sweden. The upstream model is Apache 2.0. The conversion identifies that base model without specifying a separate license. Other languages use [Whisper Tiny](https://huggingface.co/Xenova/whisper-tiny). The browser downloads the pinned dependencies on demand. See [speech software and licenses](app/licenses.txt) for the runtime notices.

@@ -6,14 +6,17 @@ const credits = {
     ['NST Swedish ASR Database','https://www.nb.no/sprakbanken/ressurskatalog/en/oai-nb-no-sbr-56/'],
     ['CC0','https://creativecommons.org/publicdomain/zero/1.0/']],
   rixvox:['Parliamentary speech from KBLab, National Library of Sweden. Faton Rekathati, RixVox (2023). Källa: Sveriges riksdag. The short excerpts were cut, filtered, checked against the spoken words and converted to MP3.',
-    ['RixVox','https://huggingface.co/datasets/KBLab/rixvox'],['CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']],
+    ['RixVox · original edition','https://huggingface.co/datasets/KBLab/rixvox/blob/9b2b6066ee184faf436363ff0823f2e465ccfb31/README.md'],
+    ['CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']],
   librivox:['Selma Lagerlöf, Valda berättelser, edited by Jules Mauritzson. Read in Swedish by Anna Sofia Andersson for LibriVox. The recordings are dedicated to the public domain in the US.',
     ['Book and reader',book.page],['Printed text','https://www.gutenberg.org/ebooks/51440'],['Rights','https://librivox.org/pages/public-domain/']],
   fleurs:['Google FLEURS, Conneau et al. (2022), Swedish development recording 10929469410384465728. Converted to mono 16 kHz PCM with the original transcript.',
     ['Google FLEURS','https://huggingface.co/datasets/google/fleurs'],['CC BY 4.0','https://creativecommons.org/licenses/by/4.0/']],
+  synthetic:['Original practice text spoken by a synthetic Swedish voice.', ['Piper voice','https://huggingface.co/rhasspy/piper-voices/blob/main/sv/sv_SE/nst/medium/MODEL_CARD']],
   import:['This clip comes from the audio you selected. Check the source and boundaries by listening. The app cannot separate speakers or detect background music.']
 }
 export function provenance(pack,clip) {
+  if (!clip.text) return clip.hint || 'Audio only'
   return clip.source || ({nst:'NST · Original script',rixvox:'RixVox · Checked excerpt',
     fleurs:'FLEURS · Original script'})[pack.credit] || clip.hint || 'Audio only'
 }
@@ -33,7 +36,11 @@ export function details(pack,clip) {
     line('Source excerpt '+name+' · '+start+'–'+end+' s').className = 'meta'
   }
   if (clip.source === 'Book text · matched audio')
-    line('The words recognized in this passage matched one complete sentence in the printed book. This check can still miss errors.')
+    line('The recognizer matched a complete printed sentence in the original passage and a compressed copy. It can still mishear the same words on another recording.')
+  if (clip.source === 'Machine transcript') {
+    line('The recognizer supplied these words from the selected audio. Check them by listening.')
+    if (clip.hint === 'Check cut') line('Speech may continue beyond this cut. Play it in context.')
+  }
   if (clip.source === 'Publisher captions') line('The publisher supplied timed words. They may be automatically generated.')
   const [text,...links] = credits[pack.credit] || credits.import
   line(text)

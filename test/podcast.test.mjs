@@ -85,3 +85,31 @@ test('limit local paths, reject credentials and keep publisher media out of impo
   assert.equal(broadcaster(new URL('https://sr.se.example/file')),false)
   assert.throws(()=>route('https://static-cdn.sr.se/episode.mp3',origin))
 })
+
+import {samePage} from '../app/podcast.mjs'
+import {forLanguage, swedish, multilingual} from '../app/checkpoint.mjs'
+test('an episode page match ignores tracking parameters, keeps the publisher and path', () => {
+  const episode = 'https://voice.example/talk/2/'
+  assert.equal(samePage(episode,'https://voice.example/talk/2?utm_source=1'),true)
+  assert.equal(samePage(episode,'https://another.example/talk/2/'),false)
+  assert.equal(samePage(episode,'https://voice.example/talk/23'),false)
+  assert.equal(samePage('https://voice.example/?id=1','https://voice.example/?id=2'),false)
+  assert.equal(samePage(undefined,episode),false)
+})
+
+test('every browser checkpoint and weight variant is pinned in the hosting adapter',async () => {
+  assert.equal(forLanguage('sv'),swedish)
+  assert.equal(forLanguage('pt'),multilingual)
+  for (const model of [swedish,multilingual]) {
+    const decoder = model.dtype.decoder_model_merged === 'fp16' ? 'fp16' : 'quantized'
+    for (const file of ['tokenizer.json','onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_'+decoder+'.onnx']) {
+      let actual
+      const res = await engineAsset('/engine/'+model.name+'/resolve/main/'+file,async url => {
+        actual = url
+        return new Response('fixture')
+      })
+      assert.equal(res.status,200)
+      assert.equal(actual,'https://huggingface.co/'+model.name+'/resolve/'+model.revision+'/'+file)
+    }
+  }
+})

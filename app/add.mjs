@@ -65,7 +65,11 @@ export function importer(hasFeed, stop, accept) {
     stop()
     const job = current = new AbortController()
     const timer = setTimeout(() => job.abort(),typeof source === 'string' ? 45000 : 120000)
-    const show = text => { if (current === job) status(text) }
+    const show = text => {
+      if (current !== job) return
+      status(text)
+      if (dialog.open) $('importState').scrollIntoView({block:'nearest'})
+    }
     last = source
     busy(true)
     try {

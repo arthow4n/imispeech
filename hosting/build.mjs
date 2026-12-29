@@ -1,20 +1,28 @@
 // Build the portable static app and the hosting adapter from the same files.
 // No Site identity, network connection or speech library is required to build.
-import {mkdirSync,readFileSync,readdirSync,writeFileSync, mkdtempSync, renameSync, rmSync} from 'node:fs'
+import {mkdirSync,readFileSync,lstatSync,writeFileSync, mkdtempSync, renameSync, rmSync} from 'node:fs'
 import {join} from 'node:path'
 const types = {mjs:'text/javascript',css:'text/css',html:'text/html',rss:'application/rss+xml',
-  wav:'audio/wav',mp3:'audio/mpeg',vtt:'text/vtt',json:'application/json',svg:'image/svg+xml'}
+  wav:'audio/wav',mp3:'audio/mpeg',vtt:'text/vtt',json:'application/json',svg:'image/svg+xml',txt:'text/plain'}
 const assets = {}
 mkdirSync('dist/server',{recursive:true})
 const stage = mkdtempSync('dist/static-')
 function include(source, name) {
   const type = types[name.split('.').pop()]
-  if (!type) return
+  if (!type || !lstatSync(source).isFile()) throw new Error('Unexpected asset '+name)
   const contents = readFileSync(source)
   writeFileSync(join(stage,name),contents)
   assets['/'+name] = [type,contents.toString(type.startsWith('audio/') ? 'base64' : 'utf8')]
 }
-for (const name of readdirSync('app')) include('app/'+name,name)
+// Never sweep developer recordings, drafts, temporary files or symlinks into
+// a release. New assets must be named explicitly.
+const files = [
+  'index.html','mark.svg','style.css','library.json','readings.json','licenses.txt',
+  'practice.rss','everyday.wav','swedish.wav',
+  ...['acoustics','add','book','capture','checkpoint','clips','compare','credits','engine',
+      'feedback','import','library','main','model','player','podcast','speech'].map(name=>name+'.mjs')
+]
+for (const name of files) include('app/'+name,name)
 if (process.argv.includes('--with-voices')) {
   mkdirSync(join(stage,'voices'))
   const directory = 'dist/voices/'

@@ -47,7 +47,8 @@ for (const [model, revision] of [
   ['Xenova/whisper-tiny','5332fcc35e32a33b86612b9a57a89be7906102b1']
 ]) {
   for (const file of ['tokenizer.json','tokenizer_config.json','config.json','preprocessor_config.json',
-    'generation_config.json','onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_quantized.onnx']) {
+    'generation_config.json','onnx/encoder_model_quantized.onnx',
+    model.includes('kb-whisper') ? 'onnx/decoder_model_merged_fp16.onnx' : 'onnx/decoder_model_merged_quantized.onnx']) {
     dependencies.set('/engine/'+model+'/resolve/main/'+file,
       'https://huggingface.co/'+model+'/resolve/'+revision+'/'+file)
   }
@@ -85,7 +86,7 @@ export default {
     const binary = mime.startsWith('audio/')
     const headers = {
       'Content-Type':mime + (binary ? '' : '; charset=utf-8'),
-      'Cache-Control':binary ? 'private,max-age=86400' : 'private,no-cache',
+      'Cache-Control':binary || mime === 'image/svg+xml' ? 'private,max-age=86400' : 'private,no-cache',
       'Referrer-Policy':'no-referrer',
       'X-Content-Type-Options':'nosniff'
     }
