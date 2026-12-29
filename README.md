@@ -1,34 +1,18 @@
 # ImiSpeech
 
-Listen to a short clip, record once and replay both voices. The same recording is transcribed automatically. Word differences are clues for dictation practice. Recognition can mishear either voice and cannot establish pronunciation quality.
+Practice a short stretch of spoken Swedish. Tap play, record one take and pause to finish. The same screen shows the words that came through, highlights differences and lets you hear both voices or try again. Recognition can mishear either voice. A transcript alone cannot assess pronunciation.
 
-## Practice
+## Find speech
 
-Tap **Play Swedish speech** to hear a real recording, then **Record locally**. Stop recording to compare the take with the supplied transcript.
+- **Clips** opens the library. You can search, save a phrase, slow it down or hide the words while listening. There is no required order.
+- **Swedish stories** opens two Swedish readings from [LibriVox](https://librivox.org/valda-beraettelser-by-selma-lagerloef/). The book page and its [podcast feed](https://librivox.org/rss/17645) both work as links. The prepared edition checks individual passages against the printed book and requests only the selected audio and nearby context when the archive supports ranges.
+- **Add audio** accepts a browser-readable HTTPS RSS feed, direct audio link or local file you have permission to use. Timed captions take priority. Otherwise the app finds pauses, offers playable cuts and transcribes the selected clip on the device. Check the audio before practicing. Quiet edges alone cannot identify music, overlapping voices or sentence endings.
+- Meny i P1 links lead to publisher listening and titles when the catalog is accessible. ImiSpeech cannot import that audio. Other web pages without a supported feed, restricted downloads and incompatible files may also be unavailable.
 
-Paste a browser-readable RSS link ending in .rss or .xml, a Meny i P1 link or a direct audio URL. The example podcast at `/practice.rss` contains one original episode with two synthetic Swedish phrases. The app also accepts local files. Use audio you have permission to practice with.
+Your takes and imported files stay in browser memory and clear on reload. Opening links contacts the source. The first listen or automatic transcription downloads speech software and weights, about 150 MB for Swedish and 65 MB for other supported languages. Recognition works locally without a key. First use can be slower. Download failure leaves playback and a retry for the same take.
 
-The selected clip uses publisher WebVTT cues when advertised and readable. Otherwise the app finds pauses and quieter cut points and transcribes the selected excerpt. Short cuts with quiet edges appear first. This heuristic cannot identify music, overlapping voices or complete sentences. Listen before practicing. Changing clips clears the current take.
+## Run locally
 
-## Audio credits
+From the repository root, run `python3 -m http.server 3000 --bind 127.0.0.1 --directory app` and open [localhost](http://127.0.0.1:3000/). Microphone access needs localhost or HTTPS and browser permission.
 
-- `app/swedish.wav` and the accompanying transcript are from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), Swedish development split, file 10929469410384465728.wav. Alexis Conneau, Min Ma, Simran Khanuja, Yu Zhang, Vera Axelrod, Siddharth Dalmia, Jason Riesa, Clara Rivera and Ankur Bapna (2022), [FLEURS](https://arxiv.org/abs/2205.12446). Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The recording was converted to 16-bit mono PCM at 16 kHz. The text is unchanged. These assets retain their own license.
-- `app/samples.mjs` contains original scripts synthesized with [Piper sv_SE-nst-medium](https://huggingface.co/rhasspy/piper-voices/blob/main/sv/sv_SE/nst/medium/MODEL_CARD). The same two recordings with a pause form `app/everyday.wav`. No broadcaster audio is included.
-
-## Local development
-
-Serve the portable interface with Python 3 and open [localhost](http://127.0.0.1:3000/).
-
-```sh
-python3 -m http.server 3000 --bind 127.0.0.1 --directory app
-```
-
-The optional Worker built with `node hosting/build.mjs` serves the same files and a bounded, fixed Meny RSS endpoint at `/meny`. Static hosting alone requires publisher cross-origin support. Audio downloads always go directly from the browser to the host. The sampled Meny enclosures did not advertise cross-origin access in HEAD responses. If import fails, use the publisher link to listen, choose a permitted local file or try the Swedish samples. The browser decodes a full episode in memory at 16 kHz and uses the first channel. Long files can exceed phone memory.
-
-## Speech and privacy
-
-The Worker streams fixed versions of Transformers.js, WebAssembly and quantized Whisper weights under `/engine/`. It only requests known runtime and model files and forwards no browser headers. On static hosts without this route the browser loads the runtime from jsDelivr and weights from Hugging Face directly. Swedish uses [KB-Whisper Tiny](https://huggingface.co/onnx-community/kb-whisper-tiny-ONNX) from the National Library of Sweden (about 150 MB on first use including the runtime). Other languages use multilingual Whisper Tiny (about 65 MB). These hosts receive download requests. Audio stays in the browser. No account or key is needed for inference. Use HTTPS or localhost for microphone access. The BCP 47 locale defaults to sv-SE. Recognition quality varies by language, hardware and audio. Retry reuses the captured audio. Reloading clears the practice session.
-
-See [AGENTS.md](AGENTS.md) for checks and repository workflow.
-
-For private hosting, an optional saved list keeps the last 50 episode titles, dates and publisher links available during feed outages. Run `python3 hosting/catalog.py path/to/meny.xml` on a permitted publisher RSS export, then `node hosting/build.mjs --with-catalog`. Keep generated data out of public Git. The app labels the saved list and still requests audio directly from the publisher.
+The portable checkout includes one licensed Swedish news sentence and an original synthetic RSS example at `/practice.rss`. Larger speech collections and prepared book indexes are separate build inputs. See [development and verification](AGENTS.md) for the repeatable build, tests and hosting adapter. [Sources and rights](SOURCES.md) lists credits and limits.

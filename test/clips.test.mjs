@@ -41,7 +41,7 @@ test('measure the span without the wait at either end, including interior pauses
   const a = new Float32Array(4500).fill(.09,1700,4000)
   a.fill(0,2000,2500)
   const info = measure(a,1000)
-  assert.equal(info.span,2.3)
+  assert.ok(Math.abs(info.span - 2.3) < 1e-6)
   assert.deepEqual(info.pauses,[{start:2,end:2.5}])
   assert.ok(info.padded.start < 1.7 && info.padded.end > 4)
   assert.equal(info.clipped,false)
@@ -87,4 +87,12 @@ test('clips stay ordered and bounded for varying pauses and speech lengths', () 
       previous = end
     }
   }
+})
+
+test('a trailing breath can survive replay without inflating the timing comparison', () => {
+  const voice = new Float32Array(3500).fill(.15,180,1700)
+  const breath = voice.slice().fill(.015,1880,2300)
+  const recorded = measure(voice,1000), source = measure(breath,1000)
+  assert.equal(recorded.span,source.span)
+  assert.ok(source.padded.end > 2.3)
 })

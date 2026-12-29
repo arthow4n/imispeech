@@ -33,7 +33,7 @@ export function feedback(expected, heard, locale) {
     else if (!reference.length) summary = 'The transcript adds ' + excerpt(take) + '.'
     else summary = 'The recognizer heard ' + excerpt(take) + ' for ' + excerpt(reference) + '.'
     if (!rows.some(row => row[2] === 'Same') && rows.length > 3)
-      summary = 'The two texts share no aligned words. Check the recording and language.'
+      summary = 'Different words came through. Listen to both takes.'
   }
   return {reference:marked(expected, rows, 0, locale), take:marked(heard, rows, 1, locale),
     groups, summary}
@@ -44,8 +44,11 @@ export function timing(reference, take) {
   if (!reference || !take) return ''
   const format = value => value.toFixed(1) + ' s'
   const difference = Math.abs(take.span - reference.span)
-  const span = 'Reference ' + format(reference.span) + ' · You ' + format(take.span)
   if (take.clipped) return 'Loud peaks in your take. Try moving back from the mic.'
-  if (difference < .25) return span + ' · Similar timing'
-  return span + ' · ' + format(difference) + (take.span > reference.span ? ' longer' : ' shorter')
+  if (difference < Math.max(.36,reference.span * .18)) return 'Similar speaking time.'
+  const breaks = data => (data.pauses || []).filter(pause => pause.end-pause.start >= .5).length
+  if (breaks(take) > breaks(reference) && take.span > reference.span)
+    return 'Your take has an extra pause of at least half a second.'
+  return 'Your take sounds about ' + format(difference) +
+    (take.span > reference.span ? ' longer.' : ' shorter.')
 }

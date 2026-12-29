@@ -1,63 +1,185 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ImiSpeech · Practice</title>
-<link rel="stylesheet" href="style.css">
-<script type="module" src="main.mjs"></script>
-<main>
-<header>
-  <h1><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#184e48"/><path d="M8 18v4m6-10v16m6-20v24m6-18v12m6-9v6" stroke="#caf698" stroke-width="3" stroke-linecap="round"/></svg>ImiSpeech</h1>
-  <label>Language <input id="locale" value="sv-SE" maxlength="64" autocapitalize="off" spellcheck="false"></label>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3f7f5">
+  <meta name="referrer" content="no-referrer">
+  <title>ImiSpeech · Listen and repeat</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.mjs"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.5Q6 2 8.2 3.3l12 7.3q2 1.4 0 2.8l-12 7.3Q6 22 6 19.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M7.5 5v14m9-14v14" stroke-width="4.5"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="8.4" y="2" width="7.2" height="13" rx="3.6"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h.8M3 12h.8M3 18h.8" stroke-width="2.2"/></symbol>
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 4.4Q6 3 7.5 3h9Q18 3 18 4.4V21l-6-4-6 4z"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7z"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7z"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="headphones" viewBox="0 0 24 24"><path d="M3 13v-2a9 9 0 0 1 18 0v2M3 13h3a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2 3 3 0 0 1-3-3zm18 0h-3a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2 3 3 0 0 0 3-3z"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="hide" viewBox="0 0 24 24"><path d="m3 3 18 18M9 5.7Q16 3 22 12l-3 3M5 8l-3 4q6 9 13 6"/></symbol>
+  <symbol id="fileIcon" viewBox="0 0 24 24"><path d="M3 18V6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2Zm0-8h18"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="bookIcon" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+</svg>
+<header class="bar">
+  <div class="shell">
+    <h1><img src="mark.svg" width="34" height="34" alt="">ImiSpeech</h1>
+    <nav aria-label="Speech library">
+      <button id="browse" class="ghost"><svg><use href="#list"/></svg>Clips</button>
+      <button id="add" class="secondary"><svg><use href="#plus"/></svg>Add audio</button>
+    </nav>
+  </div>
 </header>
-<form autocomplete="off" onsubmit="return false">
-<section id="start">
-  <h2>Practice Swedish</h2>
-  <p>Listen to a Swedish speaker reading a short news sentence. Then record your version.</p>
-  <button id="authentic" type="button">Play Swedish speech · 6 sec</button>
-  <details><summary>Recording credits</summary>
-    <p>Google FLEURS, Conneau et al. (2022). Swedish dev recording 10929469410384465728, converted to 16-bit WAV. Original transcript.</p>
-    <a href="https://huggingface.co/datasets/google/fleurs" target="_blank" rel="noreferrer">Source</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
-  </details>
-  <p>Audio stays on your device. First use downloads about 150 MB for Swedish or 65 MB for other languages.</p>
-</section>
-<section id="import">
-  <h2>Find an episode</h2>
-  <p>Paste a Meny i P1 link, RSS feed or audio link. Use audio you have permission to practice with.</p>
-  <input id="url" aria-label="Podcast link" type="url" placeholder="https://www.sverigesradio.se/poddar/meny">
-  <button id="download" type="button">Find episodes</button>
-  <button id="starter" type="button">Try synthetic Swedish</button>
-  <p id="progress" role="status"></p>
-  <a id="publisher" rel="noreferrer noopener" target="_blank" hidden>Listen on Sveriges Radio</a>
-  <div id="episodes"></div>
-  <details id="fallback"><summary>Choose an audio file instead</summary>
-    <input id="file" type="file" accept="audio/*" aria-label="Reference audio">
-  </details>
-  <a href="practice.rss" id="example">Try the example podcast · Synthetic speech</a>
-</section>
-<section id="practice" hidden>
-  <details id="picker"><summary>Change clip</summary>
-  <p>Short clips with quiet edges come first. Listen for a single clear voice. Changing clips clears your take.</p>
-  <div id="clips" aria-label="Practice clips" role="group"></div>
-  </details>
-  <h2 id="selected">Reference</h2>
-  <audio id="reference" aria-label="Reference player" controls hidden></audio>
-  <p id="refStatus" role="status"></p>
-  <strong id="expected" dir="auto"></strong>
-  <button hidden type="button" id="retryRef">Retry clip transcript</button>
-  <h2>Your voice</h2>
-  <button type="button" id="record">Record locally</button>
-  <p id="mic" role="status"></p>
-  <audio id="take" aria-label="Your recording" controls hidden></audio>
-  <p id="status" role="status"></p>
-  <strong id="heard" dir="auto"></strong>
-  <button hidden type="button" id="retryTake">Retry take transcript</button>
-  <p id="diff" aria-live="polite"></p>
-  <p>Recognition can mishear either voice. Differences alone don’t establish pronunciation.</p>
-  <details id="alignment"><summary>All words</summary>
-  <p id="hint" role="status"></p>
-  <table hidden><thead><tr><th>Expected</th><th>Transcript</th><th>Observation</th></tr></thead><tbody></tbody></table></details>
-</section>
-</form>
+
+<main class="shell">
+  <section id="studio" aria-label="Practice">
+    <div class="heading">
+      <button id="choose" aria-haspopup="dialog"><span id="title">Swedish voices</span><svg><use href="#down"/></svg></button>
+      <span id="position"></span>
+      <button id="previous" class="icon" aria-label="Previous clip"><svg><use href="#prev"/></svg></button>
+      <button id="following" class="icon" aria-label="Next clip"><svg><use href="#next"/></svg></button>
+    </div>
+    <article class="studio">
+      <section class="reference" aria-labelledby="refTitle">
+        <div class="row">
+          <h2 id="refTitle">Reference</h2><span id="refLength" class="meta"></span>
+          <span class="spacer"></span>
+          <button id="reveal" class="icon" aria-label="Hide words" aria-pressed="false"><svg><use href="#eye"/></svg></button>
+          <button id="save" class="icon" aria-label="Save clip" aria-pressed="false"><svg><use href="#bookmark"/></svg></button>
+        </div>
+        <div class="textArea">
+          <p id="expected" dir="auto">Getting your first clip…</p>
+          <button id="show" hidden>Show words</button>
+          <button id="retryRef" class="retry" hidden>Retry reference</button>
+        </div>
+        <div class="player">
+          <button id="listen" disabled aria-label="Play reference"><svg><use href="#play"/></svg></button>
+          <div class="wave">
+            <svg id="bars" aria-hidden="true" viewBox="0 0 256 48" preserveAspectRatio="none"></svg>
+            <input type="range" id="seek" aria-label="Reference position" min="0" max="1000" step="1" value="0">
+          </div>
+          <button id="speed" aria-label="Change listening speed">1×</button>
+        </div>
+        <div class="sourceRow">
+          <button id="source"><span id="refStatus">Swedish</span><svg><use href="#info"/></svg></button>
+          <button id="context" hidden><svg><use href="#play"/></svg>In context</button>
+        </div>
+      </section>
+      <section class="voice" aria-labelledby="voiceTitle">
+        <div class="row">
+          <h2 id="voiceTitle">Your take</h2><span class="meta" id="takeLength"></span>
+          <span class="spacer"></span>
+          <button id="mine" class="ghost" hidden><svg><use href="#play"/></svg>Play mine</button>
+        </div>
+        <p id="heard" dir="auto" aria-live="polite" hidden></p>
+        <p id="observation" hidden></p>
+        <p id="timing" class="meta" hidden></p>
+        <p id="prompt">Listen, then say the same line. Recording stops when you pause.</p>
+        <p id="activity" role="status"></p>
+        <div id="errors" role="alert"></div>
+        <div class="retryRow">
+          <button id="retryTake" class="retry" hidden>Retry transcription</button>
+          <button id="restore" class="retry" hidden>Previous take</button>
+        </div>
+        <div class="actions">
+          <button id="record" class="primary" disabled>
+            <svg><use href="#mic"/></svg><span id="recordLabel">Record my take</span>
+            <span id="level" hidden></span>
+          </button>
+          <button id="pair" class="secondary" hidden><svg><use href="#headphones"/></svg>Hear both</button>
+        </div>
+        <audio id="player" preload="auto"></audio>
+      </section>
+    </article>
+    <div class="privacy">
+      <svg><use href="#lock"/></svg><span id="privacyText">First listen loads about 150 MB. Your recordings stay on this device.</span>
+    </div>
+    <p id="engine" role="status"></p>
+    <button id="retryEngine" class="retry" hidden>Retry speech download</button>
+    <noscript>ImiSpeech needs JavaScript to play audio and record on this device.</noscript>
+  </section>
+  <aside id="wide">
+    <section id="library" aria-label="Clip library">
+      <div class="row libraryTitle">
+        <h2>Clip library</h2>
+        <span class="spacer"></span>
+        <button class="icon" id="closeLibrary" aria-label="Close library"><svg><use href="#close"/></svg></button>
+      </div>
+      <div id="filters" class="row">
+        <button aria-pressed="true" data-mode="all">Browse</button>
+        <button aria-pressed="false" data-mode="saved">Saved</button>
+        <button aria-pressed="false" data-mode="recent">Recent</button>
+      </div>
+      <label class="field search"><svg><use href="#search"/></svg>
+        <input id="query" type="search" placeholder="Find a phrase" aria-label="Find a phrase" autocomplete="off">
+      </label>
+      <div id="collections"><select aria-label="Collection" id="collection"></select><svg><use href="#down"/></svg></div>
+      <div id="clips" aria-label="Available clips"></div>
+      <button id="stories" class="story"><svg><use href="#bookIcon"/></svg>
+        <span>Swedish stories<small>Explore two LibriVox readings</small></span>
+      </button>
+    </section>
+  </aside>
 </main>
+<dialog id="sheet" aria-label="Clip library"></dialog>
+<dialog id="importer" aria-labelledby="addTitle">
+  <div class="row dialogHeader"><h2 id="addTitle">Add audio</h2><span class="spacer"></span>
+    <button class="icon" data-close aria-label="Close import"><svg><use href="#close"/></svg></button>
+  </div>
+  <div class="inner">
+    <form id="linkForm" autocomplete="off">
+      <label for="url">Podcast feed or audio link</label>
+      <div class="field"><input type="url" id="url" placeholder="Paste an HTTPS link" inputmode="url" autocorrect="off" spellcheck="false" required>
+        <button class="primary" id="download" type="submit">Open</button>
+      </div>
+    </form>
+    <button id="fileChoice" class="secondary"><svg><use href="#fileIcon"/></svg>Choose audio file</button>
+    <input type="file" id="file" accept="audio/*,.m4a,.mp3,.wav,.flac,.opus" hidden>
+    <details id="options">
+      <summary>Language · <span id="currentLanguage">Swedish</span></summary>
+      <label for="locale">Spoken language</label>
+      <input class="field" id="locale" value="sv-SE" maxlength="40" list="languages" spellcheck="false" autocapitalize="off">
+      <datalist id="languages">
+        <option value="sv-SE">Swedish</option><option value="en-GB">English</option>
+        <option value="fr-FR">French</option><option value="de-DE">German</option>
+        <option value="es-ES">Spanish</option><option value="ja-JP">Japanese</option>
+      </datalist>
+      <p class="meta">Use a BCP 47 language tag. Other languages use multilingual Whisper.</p>
+    </details>
+    <div id="suggestions">
+      <button id="book" class="story"><svg><use href="#bookIcon"/></svg><span>Valda berättelser<small>Swedish stories read by Anna Sofia Andersson</small></span></button>
+      <button id="feed" class="story" hidden><svg><use href="#list"/></svg><span>Swedish voices<small>Open the practice podcast</small></span></button>
+    </div>
+    <p class="meta" id="rights">Use speech you have permission to practice with. Links contact the publisher. Files and recordings stay on this device.</p>
+    <div id="importState">
+      <p id="progress" role="status"></p>
+      <button id="cancel" class="retry" hidden>Cancel</button>
+      <button id="retryImport" class="retry" hidden>Try again</button>
+    </div>
+    <div id="episodes"></div>
+  </div>
+</dialog>
+<dialog id="credits" aria-labelledby="creditsTitle">
+  <div class="row dialogHeader"><h2 id="creditsTitle">About this clip</h2><span class="spacer"></span>
+    <button class="icon" data-close aria-label="Close details"><svg><use href="#close"/></svg></button>
+  </div>
+  <div class="inner"><div id="details"></div>
+    <h3>What the comparison means</h3>
+    <p>Highlights show where the words differ. The recognizer can mishear either voice. A difference alone cannot tell you how you pronounced a word. Timing estimates the span of speech, leaving out quiet edges.</p>
+    <h3>On this device</h3>
+    <p id="retention">Speech recognition runs here. Recordings and imported clips clear on reload. Saved starter clips are remembered on this device when storage allows.</p>
+  </div>
+</dialog>
+</body>
 </html>

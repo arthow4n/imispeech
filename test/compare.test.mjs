@@ -43,3 +43,8 @@ test('specific observations for adjacent omissions and added words without a sco
   assert.match(timing({span:2},{span:3,clipped:true}),/Loud peaks/)
   assert.equal(timing(null,{span:1}),'')
 })
+
+test('suppress small timing differences and mention long pauses only when measured', () => {
+  assert.equal(timing({span:4},{span:4.5}),'Similar speaking time.')
+  assert.match(timing({span:3},{span:4,pauses:[{start:1,end:1.6}]}),/extra pause/)
+})

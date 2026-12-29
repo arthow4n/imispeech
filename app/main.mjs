@@ -1,365 +1,314 @@
-import { compare } from './compare.mjs'
-import { recognize } from './speech.mjs'
-import { episodes, route, cues } from './podcast.mjs'
+import { measure } from './acoustics.mjs'
+import { portion } from './clips.mjs'
+import { feedback, timing } from './feedback.mjs'
+import { warmup, recognize } from './speech.mjs'
+import { capture, microphoneProblem } from './capture.mjs'
+import { decode, loadClip, rate } from './import.mjs'
+import { createPlayer } from './player.mjs'
+import { library, length } from './library.mjs'
+import { importer } from './add.mjs'
+import { provenance, details } from './credits.mjs'
 
-const $ = selector => document.querySelector(selector)
-const record = $('#record'), mic = $('#mic')
-const heard = $('#heard'), status = $('#status'), locale = $('#locale')
-const reference = $('#reference'), take = $('#take')
-const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
-if (!canRecord) mic.textContent = 'Recording unavailable. Try HTTPS or localhost in a supported browser.'
-function language() {
-  return Intl.getCanonicalLocales(locale.value.trim())[0]
+const $ = id => document.getElementById(id)
+let catalog, pack, clip, reference, referenceStats, loading
+let cancelMic, recording = '', error = '', hideWords = false
+let engine, engineError = ''
+const spoken = new Map()
+const playback = createPlayer(() => {
+  catalog.listened()
+  prepare(pack.locale).catch(()=>{})
+},message => { error = message; render() })
+
+function privacy() {
+  const mb = pack.locale.toLowerCase().split('-')[0] === 'sv' ? 150 : 65
+  const ready = engine?.ready && engine.locale === pack.locale
+  $('privacyText').textContent = ready
+    ? 'Your recordings stay here. Recognition can mishear either voice.'
+    : 'First listen loads about '+mb+' MB. Your recordings stay on this device.'
+  $('retryEngine').hidden = !engineError || !!clip.take?.error || !!clip.error
 }
 
-function render() {
-  $('table').hidden = true
-  $('#diff').textContent = ''
-  const hint = $('#hint')
-  let rows
-  try {
-    rows = compare($('#expected').textContent, heard.textContent, language())
-  } catch (error) {
-    hint.textContent = error.message.startsWith('Use up') ? error.message : 'Enter a valid language tag such as sv-SE.'
+function prepare(locale) {
+  if (engine?.locale === locale) return engine.job
+  const token = engine = {locale,ready:false}
+  engineError = ''
+  $('engine').textContent = 'Preparing on-device speech…'
+  privacy()
+  token.job = warmup(locale,progress => {
+    if (engine === token) $('engine').textContent = progress
+  }).then(() => {
+    if (engine !== token) return
+    token.ready = true
+    $('engine').textContent = ''
+    privacy()
+  }).catch(e => {
+    if (engine === token) {
+      engine = null
+      engineError = e.message
+      $('engine').textContent = engineError
+      privacy()
+    }
+    throw e
+  })
+  return token.job
+}
+$('retryEngine').onclick = () => prepare(pack.locale).catch(()=>{})
+
+function controls() {
+  const busy = Boolean(recording)
+  const ready = Boolean(reference)
+  for (const id of ['listen','mine','pair','context','speed','seek']) $(id).disabled = busy || !ready
+  for (const id of ['browse','add','choose','following','previous','source','restore','retryTake'])
+    $(id).disabled = busy
+  $('library').inert = busy
+  $('record').disabled = !ready || Boolean(microphoneProblem()) || recording === 'saving'
+  $('record').classList.toggle('listening',recording === 'live')
+  $('level').hidden = recording !== 'live'
+  $('record').querySelector('use').setAttribute('href',recording === 'live' ? '#stop' : '#mic')
+  $('recordLabel').textContent = ({
+    waiting:'Cancel',live:'Stop',saving:'Finishing…'
+  })[recording] || (clip.take ? 'Try again' : 'Record my take')
+}
+
+function marked(id,text,parts) {
+  const node = $(id)
+  node.lang = pack.locale
+  if (!parts) {
+    node.textContent = text
     return
   }
-  hint.textContent = rows.length ? '' : 'Words appear here when both transcripts are ready.'
-  const differences = rows.filter(row => row[2] !== 'Same')
-  if (rows.length) $('#diff').textContent = differences.length
-    ? 'Reference / take · ' + differences.map(([a,b]) => (a ?? '—') + ' / ' + (b ?? '—')).join(' · ')
-    : 'Both transcripts contain the same words.'
-  $('tbody').replaceChildren()
-  for (const row of rows) {
-    const tr = $('tbody').insertRow()
-    if (row[2] === 'Same') tr.className = 'same'
-    for (const value of row) tr.insertCell().textContent = value ?? '—'
+  node.replaceChildren(...parts.map(part => {
+    if (!part.changed) return document.createTextNode(part.text)
+    const mark = document.createElement('mark')
+    mark.textContent = part.text
+    return mark
+  }))
+}
+function render() {
+  const take = clip.take
+  const shown = take?.text ? take : clip.previous
+  let result
+  if (clip.text && shown?.text) {
+    try { result = feedback(clip.text,shown.text,pack.locale) }
+    catch { error = 'This passage has too many words to align. Try a shorter one.' }
   }
-  $('table').hidden = !rows.length
+  controls()
+  privacy()
+  const previous = shown && shown !== take
+  const expected = clip.text || clip.error || clip.progress || 'Preparing the reference…'
+  $('expected').className = !clip.text ? (clip.error ? 'error' : 'pending') : expected.length > 76 ? 'long' : ''
+  marked('expected',expected,result?.reference)
+  $('expected').hidden = hideWords && Boolean(clip.text) && !shown
+  $('show').hidden = !$('expected').hidden
+  $('reveal').setAttribute('aria-pressed',$('expected').hidden)
+  $('reveal').setAttribute('aria-label',$('expected').hidden ? 'Show words' : 'Hide words')
+  $('reveal').querySelector('use').setAttribute('href',$('expected').hidden ? '#hide' : '#eye')
+  $('reveal').hidden = !clip.text || !!shown
+  $('retryRef').hidden = !clip.error
+  $('retryRef').textContent = !reference ? 'Retry audio' : 'Retry transcription'
+  $('refStatus').textContent = provenance(pack,clip)
+  $('refLength').textContent = length(clip)
+  $('voiceTitle').textContent = previous ? 'Previous transcript' : 'Your take'
+  $('mine').hidden = !take
+  $('pair').hidden = !take?.samples || !!recording
+  $('takeLength').textContent = take?.samples && !previous ? (take.samples.length/rate).toFixed(1)+' s' : ''
+  $('heard').hidden = !shown?.text
+  marked('heard',shown?.text || '',result?.take)
+  $('observation').hidden = !result || previous
+  $('observation').textContent = result?.summary || ''
+  const time = !previous && (!result || result.groups.length === 0 || take?.stats?.clipped)
+    ? timing(referenceStats,take?.stats) : ''
+  $('timing').hidden = !time
+  $('timing').textContent = time
+  $('retryTake').hidden = !take?.error
+  $('restore').hidden = !previous || !take?.error
+  $('prompt').hidden = !reference || !!take || !!recording || !!error || !!microphoneProblem()
+  $('activity').textContent = (!reference && !clip.error ? 'Loading audio…' : '') || ({
+    waiting:'Waiting for microphone access…',
+    live:'Listening… Pause to finish or tap Stop.',
+    saving:'Preparing replay…'
+  })[recording] || take?.progress || ''
+  $('errors').textContent = error || microphoneProblem() || take?.error || ''
+  $('engine').hidden = !!engineError && (clip.error === engineError || take?.error === engineError)
 }
 
-render()
-
-function attach(player, blob) {
-  URL.revokeObjectURL(player.src)
-  player.src = URL.createObjectURL(blob)
-  player.hidden = false
-}
-reference.onerror = () => {
-  $('#hint').textContent = 'Cannot play this reference. Choose another audio format.'
-}
-take.onerror = () => { mic.textContent = 'This recording could not be played.' }
-
-function controls(mode) {
-  $("#clips").inert = $("#file").disabled = $("#download").disabled = Boolean(mode)
-  const busy = Boolean(mode)
-  $('#episodes').inert = $('#authentic').disabled = $('#starter').disabled = busy
-  if (busy) {
-    reference.pause()
-    take.pause()
+async function transcribe(target, samples, isReference) {
+  if (target.inFlight) return
+  const session = clip
+  const locale = pack.locale
+  const refresh = () => {
+    if (clip === session && (isReference || target === session.take)) render()
   }
-  reference.controls = take.controls = !busy
-  record.disabled = !canRecord || !selected || (busy && mode !== 'record')
-  locale.disabled = busy
-  record.textContent = mode === 'record' ? 'Stop recording' : recording ? 'Try again' : 'Record locally'
-  record.classList.toggle('active', mode === 'record')
-}
-
-let selected, recording, recorder
-controls()
-function stopRecording() {
-  if (recorder?.state === 'recording') {
-    controls('saving')
-    recorder.stop()
-    recorder.stream.getTracks().forEach(track => track.stop())
-  }
-}
-record.onclick = async () => {
-  if (recorder) return stopRecording()
-  controls('waiting')
-  mic.textContent = 'Waiting for microphone access…'
-  let stream
+  target.inFlight = true
+  target.error = ''
+  target.progress = isReference ? 'Finding the words…' : 'Transcribing this take…'
+  refresh()
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    if (document.hidden) throw new Error('Tab hidden')
-    recorder = new MediaRecorder(stream)
-    const chunks = []
-    let failed = false
-    recorder.ondataavailable = event => {
-      if (event.data.size) chunks.push(event.data)
-    }
-    recorder.onerror = () => { failed = true }
-    recorder.onstop = () => {
-      clearTimeout(limit)
-      stream.getTracks().forEach(track => track.stop())
-      if (chunks.length && !failed) {
-        recording = {blob:new Blob(chunks, { type: chunks[0].type || recorder.mimeType })}
-        attach(take, recording.blob)
-        transcribe(recording)
-        mic.textContent = 'Replay your take or record again to replace it.'
-      } else {
-        mic.textContent = 'No new audio captured. Try again.'
-      }
-      recorder = null
-      controls()
-    }
-    recorder.start()
-    const limit = setTimeout(stopRecording, 60000)
-    controls('record')
-    mic.textContent = 'Recording locally • stops after 60 seconds'
-  } catch (error) {
-    stream?.getTracks().forEach(track => track.stop())
-    recorder = null
-    controls()
-    mic.textContent = error.name === 'NotAllowedError'
-      ? 'Microphone access blocked. Allow this site to use the microphone and try again.'
-      : 'Could not record. Check your microphone and try again.'
+    await prepare(locale)
+    if (target !== session && target !== session.take) return
+    const result = await recognize(samples,locale,() => {
+      target.progress = isReference ? 'Transcribing the reference…' : 'Transcribing this take…'
+      refresh()
+    })
+    target.text = result.text
+    target.source = 'Machine transcript'
+    if (isReference) catalog.refresh()
+    else if (session.take === target) session.previous = null
+  } catch (e) {
+    target.error = e.message
+  } finally {
+    target.inFlight = false
+    target.progress = ''
+    refresh()
   }
+}
+
+async function choose(collection,index,play = false) {
+  if (recording) return
+  const selected = collection.clips[index]
+  if (selected === clip && reference) {
+    if (play) playback.playReference()
+    return
+  }
+  loading?.abort()
+  const job = loading = new AbortController()
+  pack = collection
+  clip = selected
+  error = ''
+  reference = referenceStats = null
+  playback.setReference(null)
+  catalog.select(pack,index)
+  render()
+  try {
+    const loaded = await loadClip(pack,clip,job.signal)
+    if (loading !== job) return
+    reference = loaded.reference
+    referenceStats = measure(reference,rate)
+    playback.setReference(reference,loaded.around)
+    playback.setTake(clip.take?.samples || clip.take?.blob)
+    clip.error = ''
+    render()
+    if (!clip.text) transcribe(clip,reference,true)
+    if (play) playback.playReference()
+  } catch {
+    if (loading !== job) return
+    clip.error = 'Could not load this recording. Check your connection and retry.'
+    error = clip.error
+    render()
+  }
+}
+
+function remember(take) {
+  if (clip.take?.text) clip.previous = clip.take
+  clip.take = take
+  spoken.delete(clip)
+  spoken.set(clip,take)
+  if (spoken.size > 16) {
+    const oldest = spoken.keys().next().value
+    oldest.take = oldest.previous = null
+    spoken.delete(oldest)
+  }
+  playback.setTake(take.samples || take.blob)
+}
+
+function stopFailure(message) {
+  recording = ''
+  cancelMic = null
+  error = message
+  render()
+}
+
+async function finish(blob) {
+  recording = 'saving'
+  cancelMic = null
+  render()
+  let pcm
+  try { pcm = await decode(await blob.arrayBuffer()) }
+  catch {
+    remember({blob, error:'The recording is playable, but could not be decoded for recognition.'})
+    recording = ''
+    render()
+    return
+  }
+  const stats = measure(pcm,rate)
+  if (!stats) return stopFailure('No clear sound was captured. Move closer and try again.')
+  const samples = portion(pcm,rate,stats.padded).slice()
+  const take = {samples,stats}
+  remember(take)
+  recording = ''
+  transcribe(take,samples,false)
+}
+
+const meter = Array.from({length:5},() => $('level').appendChild(document.createElement('i')))
+$('record').onclick = () => {
+  if (recording === 'waiting') {
+    cancelMic?.(true)
+    stopFailure('')
+    return
+  }
+  if (recording === 'live') {
+    recording = 'saving'
+    cancelMic?.()
+    render()
+    return
+  }
+  if (!reference || recording) return
+  playback.stop()
+  error = ''
+  recording = 'waiting'
+  render()
+  const levels = []
+  cancelMic = capture(reference.length/rate,{
+    begin(auto) {
+      recording = 'live'
+      render()
+      if (!auto) $('activity').textContent = 'Recording… Tap Stop when you finish.'
+      catalog.listened()
+      prepare(pack.locale).catch(()=>{})
+    },
+    tick(elapsed,rms) {
+      $('recordLabel').textContent = 'Stop · '+elapsed.toFixed(1)+' s'
+      levels.unshift(Math.max(.18,Math.min(1,Math.sqrt(rms*9))))
+      if (levels.length > 5) levels.pop()
+      meter.forEach((bar,i) => bar.style.setProperty('--amplitude',levels[i] || .18))
+    },
+    finish,
+    fail:stopFailure
+  })
 }
 
 document.onvisibilitychange = () => {
-  if (document.hidden) stopRecording()
+  if (!document.hidden) return
+  playback.stop()
+  if (recording === 'waiting') {
+    cancelMic?.(true)
+    stopFailure('Return to this tab to record.')
+  } else if (recording === 'live') cancelMic?.()
 }
-
-import { segment, wav, pauseBounded } from './clips.mjs'
-const progress = $('#progress'), list = $('#clips'), expected = $('#expected')
-async function transcribe(item) {
-  const ref = item === selected
-  const output = ref ? expected : heard
-  const label = ref ? $('#refStatus') : status
-  const retry = ref ? $('#retryRef') : $('#retryTake')
-  const tag = locale.value.trim()
-  const current = () => (ref ? selected : recording) === item && tag === locale.value.trim()
-  retry.hidden = true
-  if (ref) output.textContent = ''
+$('retryTake').onclick = () => {
+  error = ''
+  if (clip.take.samples) transcribe(clip.take,clip.take.samples,false)
+  else finish(clip.take.blob)
+}
+$('retryRef').onclick = () => {
+  if (reference) transcribe(clip,reference,true)
+  else choose(pack,pack.clips.indexOf(clip))
+}
+$('restore').onclick = () => {
+  const old = clip.previous
+  clip.previous = null
+  remember(old)
   render()
-  const previous = !ref && output.textContent ? 'Previous result shown. ' : ''
-  label.textContent = previous + 'Preparing audio…'
-  try {
-    if (!item.text || (item.tag && item.tag !== tag)) {
-      const text = await recognize(item.blob, tag, message => {
-        if (current()) label.textContent = previous + message
-      })
-      if (!current()) return
-      item.text = text
-      item.tag = tag
-      item.source = 'Machine transcript'
-    }
-    label.textContent = item.source
-    if (ref) {
-      const synthetic = item.source.startsWith('Synthetic')
-      item.badge.textContent = item.tag ? 'Automatic' : synthetic ? 'Sample' : item.credit || 'Publisher'
-    }
-    output.textContent = item.text
-    render()
-  } catch (error) {
-    if (!current()) return
-    label.textContent = previous + error.message
-    retry.hidden = false
-    retry.onclick = () => transcribe(item)
-  }
 }
-locale.onchange = () => {
-  if (selected) transcribe(selected)
-  if (recording) transcribe(recording)
-}
+$('reveal').onclick = $('show').onclick = () => { hideWords = !hideWords; render() }
+$('source').onclick = () => details(pack,clip)
+for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close()
 
-function timestamp(seconds) {
-  const tenths = Math.round(seconds * 10)
-  return Math.floor(tenths/600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4,'0')
-}
-
-function showClips(samples, rate, clips) {
-  list.replaceChildren()
-  $('#practice').hidden = false
-  $('#picker').open = false
-  $('#picker').hidden = clips.length < 2
-  for (const clip of clips) clip.short = !!samples && pauseBounded(samples,rate,clip)
-  clips.sort((a,b) => Number(b.short) - Number(a.short))
-  function choose(clip) {
-    if (selected === clip) return
-    selected?.button.setAttribute('aria-pressed', 'false')
-    selected = clip
-    clip.button.setAttribute('aria-pressed', 'true')
-    $('#selected').textContent = 'Reference · ' + timestamp(clip.start) + ' – ' + timestamp(clip.end)
-    take.pause()
-    URL.revokeObjectURL(take.src)
-    take.removeAttribute('src')
-    take.load()
-    take.hidden = true
-    if (canRecord) mic.textContent = ''
-    recording = null
-    heard.textContent = status.textContent = ''
-    $('#retryTake').hidden = true
-    if (!clip.url) clip.blob ??= wav(samples, rate, clip)
-    if (clip.url) {
-      URL.revokeObjectURL(reference.src)
-      reference.src = clip.url
-      reference.hidden = false
-    } else attach(reference, clip.blob)
-    transcribe(clip)
-  }
-  for (const clip of clips) {
-    const button = clip.button = document.createElement('button')
-    button.type = 'button'
-    button.setAttribute('aria-pressed', 'false')
-    button.textContent = !samples ? clip.text : '▶  ' + timestamp(clip.start) + ' – ' + timestamp(clip.end)
-    clip.badge = document.createElement('span')
-    clip.badge.textContent = clip.text ? 'Script' : clip.short ? 'Short pause cut' : 'Listen'
-    button.append(clip.badge)
-    button.onclick = () => {
-      choose(clip)
-      $('#picker').open = false
-      reference.currentTime = 0
-      reference.play().catch(() => { progress.textContent = 'Press play in the clip player.' })
-    }
-    list.append(button)
-  }
-  list.scrollTop = 0
-  choose(clips[0])
-  $('#practice').scrollIntoView()
-}
-
-async function importEpisode(file, episode) {
-  controls('loading')
-  const publisher = $('#publisher')
-  publisher.hidden = true
-  try {
-    let captions = ''
-    if (!file) {
-      progress.textContent = 'Downloading episode…'
-      const options = { credentials:'same-origin', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(90000) }
-      const response = await fetch(episode.audio, options)
-      if (!response.ok) throw new Error()
-      file = await response.blob()
-      if (episode.captions?.startsWith('https://')) {
-        try {
-          const track = await fetch(episode.captions, {...options,signal:AbortSignal.timeout(5000)})
-          if (track.ok) captions = await track.text()
-        } catch { /* Fall back to local transcription. */ }
-      }
-    }
-    progress.textContent = 'Reading audio…'
-    const context = new OfflineAudioContext(1, 1, 16000)
-    const decoded = await context.decodeAudioData(await file.arrayBuffer())
-    progress.textContent = 'Finding pauses…'
-    await new Promise(resolve => setTimeout(resolve, 30))
-    const samples = decoded.getChannelData(0)
-    const timed = cues(captions,decoded.duration)
-    const clips = timed.length ? timed : segment(samples, decoded.sampleRate)
-    if (!clips.length) {
-      progress.textContent = 'No sound found. Choose another file.'
-      return
-    }
-    showClips(samples, decoded.sampleRate, clips)
-    progress.textContent = clips.length + (clips.length === 1 ? ' clip' : ' clips') +
-      ' ready'
-    return true
-  } catch {
-    progress.textContent = file ? 'Cannot read this audio. Try a shorter MP3 or WAV file.' :
-      'The host could not provide audio here. Choose a downloaded file instead.'
-    if (!file) {
-      $('#fallback').open = true
-      if (/^https:\/\/www\.sverigesradio\.se\/avsnitt\//.test(episode.link)) {
-        publisher.href = episode.link
-        publisher.hidden = false
-        progress.textContent = 'This episode could not be imported here. Listen on Sveriges Radio, choose a local file or try a Swedish sample.'
-        results.replaceChildren()
-      }
-      progress.scrollIntoView({block:'center'})
-    }
-  } finally {
-    controls()
-  }
-}
-$('#file').onchange = event => {
-  const file = event.target.files[0]
-  if (file) importEpisode(file)
-  event.target.value = ''
-}
-$('#authentic').onclick = () => {
-  locale.value = 'sv-SE'
-  results.replaceChildren()
-  $('#publisher').hidden = true
-  progress.textContent = ''
-  showClips(null,16000,[{
-    text:'USA:s president George W. Bush välkomnade beskedet.',
-    url:'swedish.wav', start:0, end:5.76,
-    source:'Swedish speech · Google FLEURS transcript', credit:'FLEURS'
-  }])
-  controls()
-  reference.play().catch(() => { $('#refStatus').textContent = 'Google FLEURS · Press play to listen.' })
-}
-$('#starter').onclick = async () => {
-  controls('loading')
-  $('#publisher').hidden = true
-  try {
-    const {samples} = await import('./samples.mjs')
-    locale.value = 'sv-SE'
-    const clips = await Promise.all(samples.map(async ([text,base64]) => {
-      const blob = new Blob([Uint8Array.from(atob(base64),c => c.charCodeAt(0))],{type:'audio/mpeg'})
-      const decoded = await new OfflineAudioContext(1,1,16000).decodeAudioData(await blob.arrayBuffer())
-      return {text,blob,start:0,end:decoded.duration,source:'Synthetic Swedish · Original script'}
-    }))
-    results.replaceChildren()
-    showClips(null,16000,clips)
-    progress.textContent = 'Synthetic Swedish samples'
-  } catch {
-    progress.textContent = 'Could not open the sample. Try again.'
-  } finally {
-    controls()
-  }
-}
-const results = $('#episodes')
-$('#example').onclick = event => {
-  event.preventDefault()
-  if ($('#download').disabled) return
-  $('#url').value = event.currentTarget.href
-  $('#download').click()
-}
-$('#download').onclick = async () => {
-  results.replaceChildren()
-  $('#publisher').hidden = true
-  controls('loading')
-  try {
-    const source = route($('#url').value.trim() || 'https://www.sverigesradio.se/poddar/meny', location.origin)
-    if (source.audio) return await importEpisode(null,source)
-    progress.textContent = 'Finding episodes…'
-    let response = await fetch(source.rss || '/meny',{signal:AbortSignal.timeout(20000),referrerPolicy:'no-referrer'})
-    if (!source.rss && response.status === 404) response = await fetch(source.feed,{credentials:'omit'})
-    if (!response.ok) throw new Error()
-    const saved = response.headers.get('X-Feed-Source') === 'saved'
-    const items = episodes(await response.text(),response.url,location.origin)
-    if (!items.length) {
-      progress.textContent = 'No playable episodes found. Try again later.'
-      return
-    }
-    if (source.rss && new URL(source.rss).origin === location.origin &&
-        new URL(source.rss).pathname === '/practice.rss') locale.value = 'sv-SE'
-    const match = source.path && items.find(item => item.link?.split('?')[0].endsWith(source.path))
-    if (match) return await importEpisode(null,match)
-    progress.textContent = (saved ? 'Showing a saved list. Newer episodes may be missing. ' : '') +
-      (source.path ? 'Episode not found. Choose another.' : 'Choose an episode. Some hosts block audio import.')
-    for (const item of items) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      const date = new Date(item.date)
-      button.textContent = (isNaN(date) ? '' : date.toLocaleDateString() + ' · ') + item.title
-      button.onclick = async () => {
-        if (await importEpisode(null,item)) {
-          results.replaceChildren()
-          $('#practice').scrollIntoView()
-        }
-      }
-      results.append(button)
-    }
-  } catch (error) {
-    progress.textContent = error.message.startsWith('Use ') ? error.message :
-      'Cannot open that link. Check the podcast address or choose an audio file.'
-  } finally {
-    controls()
-  }
-}
-$('form').onsubmit = event => {
-  event.preventDefault()
-  if (!$('#download').disabled) $('#download').click()
-}
+catalog = await library(choose)
+importer(catalog.hasFeed,playback.stop,collection => {
+  for (const old of spoken.keys()) if (pack.imported && pack.clips.includes(old)) spoken.delete(old)
+  catalog.add(collection)
+  choose(collection,collection.selected)
+  window.scrollTo(0,0)
+})
+await choose(catalog.initial,0)

@@ -80,16 +80,24 @@ export default {
     if (path === '/meny') return listMeny(request, fetch, assets.catalog)
     const file = assets[path === '/' ? '/index.html' : path]
     if (!Array.isArray(file)) return new Response('Not found',{status:404})
-    if (file[0] === 'audio/wav') {
-      const bytes = Uint8Array.from(atob(file[1]), char => char.charCodeAt(0))
-      return new Response(bytes, {headers:{'Content-Type':file[0],'Cache-Control':'private,max-age=86400'}})
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null,{status:405})
+    const [mime,source] = file
+    const binary = mime.startsWith('audio/')
+    const headers = {
+      'Content-Type':mime + (binary ? '' : '; charset=utf-8'),
+      'Cache-Control':binary ? 'private,max-age=86400' : 'private,no-cache',
+      'Referrer-Policy':'no-referrer',
+      'X-Content-Type-Options':'nosniff'
     }
-    if (file[0] === 'application/rss+xml') {
-      const origin = new URL(request.url).origin
-      const xml = file[1].replace('url="everyday.wav"', 'url="'+origin+'/everyday.wav"')
-        .replace('<link>./</link>', '<link>'+origin+'/</link>')
-      return new Response(xml,{headers:{'Content-Type':file[0]+'; charset=utf-8'}})
+    let body = source
+    if (binary) {
+      body = Uint8Array.from(atob(source), char => char.charCodeAt(0))
+      headers['Content-Length'] = String(body.length)
+    } else if (mime === 'application/rss+xml') {
+      const base = new URL('.', request.url)
+      body = source.replace(/url="([^"]+)"/g,(_,url) => 'url="'+new URL(url,base).href+'"')
+        .replace(/<link>\.{1,2}\/<\/link>/, '<link>'+base.origin+'/</link>')
     }
-    return new Response(file[1],{headers:{'Content-Type':file[0]+'; charset=utf-8','Referrer-Policy':'no-referrer'}})
+    return new Response(request.method === 'HEAD' ? null : body, {headers})
   }
 }

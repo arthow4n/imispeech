@@ -1,6 +1,6 @@
-// One reusable worker keeps inference off the UI thread. A recording never leaves the device.
-let worker
-let next = 0
+// One worker and one queue for the model. The adapter accepts only local PCM.
+// Keep the original samples available for instant replay and same-take retries.
+let worker, next = 0
 const pending = new Map()
 function reset(reason) {
   worker?.terminate()
@@ -9,30 +9,38 @@ function reset(reason) {
   pending.clear()
 }
 
-export async function recognize(blob, locale, progress) {
-  const language = new Intl.Locale(locale).language
-  const context = new OfflineAudioContext(1, 1, 16000)
-  const buffer = await context.decodeAudioData(await blob.arrayBuffer())
-  const audio = buffer.getChannelData(0)
-  if (!worker) {
-    worker = new Worker(new URL('./model.mjs', import.meta.url), {type:'module'})
-    worker.onerror = e => reset(e.message || 'The browser could not start the speech engine.')
-    worker.onmessage = ({data}) => {
-      const job = pending.get(data.id)
-      if (!job) return
-      if (data.progress) return job.progress(data.progress)
-      pending.delete(data.id)
-      if (data.error) {
-        job.reject(new Error(data.error))
-        if (!pending.size) reset(data.error)
-      }
-      else job.resolve(data.text)
-    }
+function start() {
+  if (worker) return
+  worker = new Worker(new URL('./model.mjs', import.meta.url), {type:'module'})
+  worker.onerror = () => reset('The browser could not start speech recognition.')
+  worker.onmessage = ({data}) => {
+    const job = pending.get(data.id)
+    if (!job) return
+    if (data.progress) return job.progress(data.progress)
+    if (data.reset) return reset(data.error)
+    pending.delete(data.id)
+    if (data.error) job.reject(new Error(data.error))
+    else job.resolve(data)
   }
+}
+
+async function run(samples, locale, progress, timestamps = false) {
+  if (!window.Worker || !window.WebAssembly) throw new Error('On-device recognition is unavailable in this browser.')
+  try { start() } catch { throw new Error('The browser blocked the speech worker.') }
+  const language = new Intl.Locale(locale).language
   const id = ++next
-  const timeout = setTimeout(() => reset('Speech processing timed out.'), 420000)
+  const timeout = setTimeout(() => reset('Recognition timed out. Check your connection and retry.'),240000)
+  const audio = samples?.slice()
   return new Promise((resolve,reject) => {
     pending.set(id, {resolve,reject,progress})
-    worker.postMessage({id,audio,language}, [audio.buffer])
-  }).finally(() => clearTimeout(timeout))
+    worker.postMessage({id,audio,language,timestamps},audio ? [audio.buffer] : [])
+  }).finally(() => {
+    clearTimeout(timeout)
+    pending.delete(id)
+  })
+}
+
+export const warmup = (locale, progress) => run(null,locale,progress)
+export async function recognize(samples, locale, progress, timestamps) {
+  return run(samples,locale,progress,timestamps)
 }

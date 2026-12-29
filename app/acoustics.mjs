@@ -28,8 +28,16 @@ function limits(levels, threshold) {
   return [first, last]
 }
 
-// Measure only the span from the first audible sound to the last. In particular,
-// time spent waiting for the mic and stopping it shouldn't become a pace hint.
+// Keep quieter consonants for playback. For timing ignore isolated taps and
+// trailing breaths that phone noise suppression may remove from only one side.
+function speakingSpan(levels,first,last,step,threshold) {
+  const active = levels.slice(first,last+1).sort()
+  const strong = Math.max(threshold,active[Math.floor(active.length*.92)]*.17)
+  let a = first, b = last
+  while (a < last && (levels[a] < strong || levels[a+1] < strong)) a++
+  while (b > first && (levels[b] < strong || levels[b-1] < strong)) b--
+  return (b-a+1)*step
+}
 export function measure(samples, rate) {
   const { levels, step } = frames(samples, rate)
   const threshold = floor(levels)
@@ -50,7 +58,8 @@ export function measure(samples, rate) {
   for (const value of samples) if (Math.abs(value) >= .995) clipped++
   const duration = samples.length / rate
   const start = first * step, end = Math.min((last + 1) * step, duration)
-  return { start, end, span:end - start, pauses, clipped:clipped > samples.length * .01,
+  const span = speakingSpan(levels,first,last,step,threshold)
+  return { start, end, span:span >= .16 ? span : end - start, pauses, clipped:clipped > samples.length * .01,
     padded:{ start:Math.max(0, start - .15), end:Math.min(duration, end + .18) } }
 }
 
