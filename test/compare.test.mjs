@@ -18,3 +18,28 @@ test('empty or oversized inputs', () => {
   assert.deepEqual(compare('hej', '...', 'sv'), [])
   assert.throws(() => compare('hej '.repeat(201), 'hej', 'sv'), RangeError)
 })
+
+import { feedback, timing } from '../app/feedback.mjs'
+test('highlight just the changed Swedish words and preserve each text verbatim', () => {
+  const ref = 'Åh, vi går hem nu!'
+  const transcript = 'Åh. Vi åker hem då.'
+  const result = feedback(ref,transcript,'sv-SE')
+  assert.deepEqual(result.reference.filter(p=>p.changed).map(p=>p.text),['går','nu'])
+  assert.deepEqual(result.take.filter(p=>p.changed).map(p=>p.text),['åker','då'])
+  assert.equal(result.reference.map(p=>p.text).join(''),ref)
+  assert.equal(result.take.map(p=>p.text).join(''),transcript)
+  assert.equal(result.summary,'The recognizer heard “åker” for “går”.')
+})
+
+test('specific observations for adjacent omissions and added words without a score', () => {
+  const omission = feedback('Jag vill gärna komma hem.','Jag vill hem.','sv')
+  assert.deepEqual(omission.groups,[{reference:['gärna','komma'],take:[]}])
+  assert.match(omission.summary,/“gärna komma” is missing/)
+  assert.match(feedback('Jag går.', 'Jag går nu.', 'sv').summary,/adds “nu”/)
+  assert.equal(feedback('Där!', 'där', 'sv').summary,'The words match.')
+  assert.equal(feedback('hej','', 'sv'),null)
+  assert.match(timing({span:1.9},{span:2.6}),/0.7 s longer/)
+  assert.match(timing({span:2},{span:1.5}),/0.5 s shorter/)
+  assert.match(timing({span:2},{span:3,clipped:true}),/Loud peaks/)
+  assert.equal(timing(null,{span:1}),'')
+})

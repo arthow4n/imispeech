@@ -8,7 +8,7 @@ test('publisher show, RSS and episode routing', () => {
   assert.deepEqual(route('https://www.sverigesradio.se/poddar/meny/?from=share'),{feed})
   assert.deepEqual(route(feed),{feed})
   assert.deepEqual(route('https://sverigesradio.se/avsnitt/test'),{feed,path:'/avsnitt/test'})
-  assert.throws(() => route('https://other.example/rss/meny'))
+  assert.deepEqual(route('https://other.example/rss/meny'),{rss:'https://other.example/rss/meny'})
 })
 test('metadata adapter is bounded and fixed to the publisher', async () => {
   const req = new Request('https://example.test/meny?url=https://example.org')
@@ -54,4 +54,34 @@ test('read example RSS links and external HTTPS feeds', () => {
   assert.deepEqual(route(rss,'http://localhost'),{rss})
   assert.deepEqual(route('https://example.test/news.xml'),{rss:'https://example.test/news.xml'})
   assert.throws(() => route('http://example.test/news.xml','http://localhost'))
+})
+
+import { sentences, publicUrl, broadcaster } from '../app/podcast.mjs'
+test('join readable caption fragments at sentence boundaries and respect speaker changes', () => {
+  const parts = cues('WEBVTT\n\n1\n00:02.000 --> 00:03.100 align:start\n<v A>Vi vill\n\n2\n00:03.100 --> 00:04.800\n<v A>åka hem.\n\n3\n00:04.900 --> 00:06.100\n<v A>Vad\n\n4\n00:06.100 --> 00:07.400\n<v B>Vi åker nu!',9)
+  assert.deepEqual(sentences(parts).map(c=>c.text),['Vi vill åka hem.', 'Vad', 'Vi åker nu!'])
+  assert.equal(sentences(parts)[0].start,2)
+  assert.equal(sentences(parts)[0].end,4.8)
+  assert.equal(parts[0].text,'Vi vill')
+})
+
+test('SRT and podcast JSON handle malformed cues and label machine text', () => {
+  const srt = '1\r\n00:00:01,300 --> 00:00:02,500\r\n<b>Hej</b> &amp; välkommen!\r\n\r\n2\r\n00:00:03,000 --> 00:00:02,000\r\nBad'
+  assert.equal(cues(srt,10)[0].text,'Hej & välkommen!')
+  const data = {segments:[{startTime:1,endTime:2,body:'Här'}, {startTime:2.1,endTime:3,body:'är jag!'},
+    {startTime:-1,endTime:3,body:'No'},null,{startTime:4,endTime:15,body:'Too long'}]}
+  assert.deepEqual(sentences(cues(JSON.stringify(data),16,true)),
+    [{start:1,end:3,text:'Här är jag!',source:'Machine captions'}])
+  assert.deepEqual(cues('{bad',10),[])
+})
+
+test('limit local paths, reject credentials and keep publisher media out of import', () => {
+  const origin = 'https://private.example'
+  assert.equal(publicUrl('one.mp3',origin+'/voices/feed.rss',origin).href, origin+'/voices/one.mp3')
+  assert.equal(publicUrl('/engine/config.json',origin,origin),null)
+  assert.equal(publicUrl('javascript:x',origin,origin),null)
+  assert.equal(publicUrl('https://user:pass@foo.test/audio.mp3',origin,origin),null)
+  assert.equal(broadcaster(new URL('https://static-cdn.sr.se/episode.mp3')),true)
+  assert.equal(broadcaster(new URL('https://sr.se.example/file')),false)
+  assert.throws(()=>route('https://static-cdn.sr.se/episode.mp3',origin))
 })

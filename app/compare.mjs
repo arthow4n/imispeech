@@ -1,11 +1,12 @@
-function words(text, locale) {
+export function wordParts(text, locale) {
   const clean = text.normalize('NFC')
-  if (Intl.Segmenter) {
-    const tokenizer = new Intl.Segmenter(locale, { granularity: 'word' })
-    return Array.from(tokenizer.segment(clean))
-      .filter(part => part.isWordLike).map(part => part.segment)
-  }
-  return clean.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  if (Intl.Segmenter) return Array.from(new Intl.Segmenter(locale, {granularity:'word'}).segment(clean))
+  return (clean.match(/[\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+/gu) ?? [])
+    .map(segment => ({segment, isWordLike:/[\p{L}\p{N}]/u.test(segment)}))
+}
+
+function words(text, locale) {
+  return wordParts(text, locale).filter(part => part.isWordLike).map(part => part.segment)
 }
 
 // Align short phrases by minimum edits. Preserve the original spelling for display.
