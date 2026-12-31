@@ -7,15 +7,20 @@ const audioLimit = 90 * 1024 * 1024
 const textLimit = 5 * 1024 * 1024
 const origin = globalThis.location?.origin
 
-export class ImportError extends Error {}
+export class ImportError extends Error {
+  constructor(message,retryable = false) {
+    super(message)
+    this.retryable = retryable
+  }
+}
 
 async function request(url, signal, headers) {
   const external = new URL(url,location.href).origin !== origin
   const result = await fetch(url,{credentials:external ? 'omit' : 'same-origin',signal,
     mode:'cors',referrerPolicy:'no-referrer',headers})
-  if (!result.ok) throw new ImportError(result.status === 403 || result.status === 401
-    ? 'This host restricts access. Choose an audio file you can use.'
-    : 'This source is unavailable. Try again or choose a file.')
+  if (result.status === 403 || result.status === 401)
+    throw new ImportError('This host restricts access. Choose an audio file you can use.')
+  if (!result.ok) throw new ImportError('This source is unavailable. Try again or choose a file.',true)
   return result
 }
 

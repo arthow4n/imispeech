@@ -20,7 +20,7 @@ const files = [
   'index.html','mark.svg','style.css','library.json','readings.json','licenses.txt',
   'practice.rss','everyday.wav','swedish.wav',
   ...['acoustics','add','book','capture','checkpoint','clips','compare','credits','engine',
-      'feedback','import','library','main','model','player','podcast','speech'].map(name=>name+'.mjs')
+      'feedback','import','library','main','model','pcm','player','podcast','speech'].map(name=>name+'.mjs')
 ]
 for (const name of files) include('app/'+name,name)
 if (process.argv.includes('--with-voices')) {

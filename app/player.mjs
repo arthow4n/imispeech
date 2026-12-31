@@ -1,15 +1,15 @@
 import { waveform } from './acoustics.mjs'
 import { wav } from './clips.mjs'
-import {rate} from './import.mjs'
+import { rate } from './import.mjs'
 
 const $ = id => document.getElementById(id)
 const icon = (id,name) => $(id).querySelector('use').setAttribute('href','#'+name)
 
-export function createPlayer(onListen, onError) {
+export function createPlayer(onListen, onError, onChange) {
   const player = $('player')
   const seek = $('seek')
   let reference, take, context, mode, url, animation, speed = 1
-  let position = 0, bars = []
+  let position = 0, bars = [], listened = false, side
 
   function paint(fraction) {
     const amount = Math.max(0,Math.min(1,fraction || 0))
@@ -17,31 +17,59 @@ export function createPlayer(onListen, onError) {
     seek.setAttribute('aria-valuetext',Math.round(amount*100)+' percent')
     bars.forEach((bar,i) => bar.classList.toggle('played', i < bars.length * amount))
   }
+  function state(next) {
+    side = next
+    const listening = next === 'listen'
+    const paused = next === 'paused'
+    const label = listening ? 'Pause' : paused ? 'Resume' : take ? 'Reference' : listened ? 'Replay' : 'Listen'
+    icon('listen', listening ? 'pause' : 'play')
+    $('listenLabel').textContent = label
+    $('listen').setAttribute('aria-label',label === 'Listen' ? 'Listen to reference' : label === 'Reference' ? 'Play reference' : label+' reference')
+    for (const id of ['mine','pair','context']) {
+      const active = id === mode
+      const button = $(id)
+      button.classList.toggle('playing', active)
+      icon(id,active ? 'stop' : id === 'pair' ? 'headphones' : 'play')
+      const normal = {pair:'Hear both',mine:'Play mine',context:'In context'}[id]
+      button.lastChild.nodeValue = !active ? normal : id !== 'pair' ? 'Stop'
+        : side === 'mine' ? 'Your take' : 'Reference'
+      const action = {pair:'both recordings',mine:'your take',context:'reference in context'}[id]
+      button.setAttribute('aria-label',active ? 'Stop '+action : normal)
+    }
+    $('studio').dataset.playing = next || ''
+    onChange(next, listened)
+  }
   function animate() {
     if (mode === 'listen') paint(player.currentTime/player.duration)
     if (mode === 'pair') {
       const elapsed = player.currentTime - reference.length/rate
       paint(player.currentTime * rate/reference.length)
-      $('pair').lastChild.nodeValue = elapsed > .28 ? 'Your take' : 'Reference'
+      const next = elapsed > .32 ? 'mine' : 'reference'
+      if (side !== next) state(next)
     }
-    if (mode) animation = requestAnimationFrame(animate)
+    if (mode && !player.paused) animation = requestAnimationFrame(animate)
   }
   function stop() {
     cancelAnimationFrame(animation)
-    if (mode === 'listen') position = 0
     mode = null
+    position = 0
     player.pause()
     player.removeAttribute('src')
     player.load()
     if (url) URL.revokeObjectURL(url)
     url = null
     paint(0)
-    icon('listen','play')
-    $('listen').setAttribute('aria-label','Play reference')
-    for (const id of ['mine','pair','context']) {
-      icon(id,id === 'pair' ? 'headphones' : 'play')
-      $(id).lastChild.nodeValue = {pair:'Hear both',mine:'Play mine',context:'In context'}[id]
-    }
+    state(null)
+  }
+  function resume() {
+    const target = url
+    player.play().then(() => {
+      if (url !== target) return
+      cancelAnimationFrame(animation)
+      animate()
+    }).catch(e => {
+      if (url === target && e.name !== 'AbortError') failed(e)
+    })
   }
   function play(id) {
     const start = position
@@ -50,20 +78,15 @@ export function createPlayer(onListen, onError) {
       if (!player.paused) {
         player.pause()
         cancelAnimationFrame(animation)
-        icon('listen','play')
-        $('listen').setAttribute('aria-label','Resume reference')
+        state('paused')
       } else {
-        player.play().then(animate).catch(failed)
-        icon('listen','pause')
-        $('listen').setAttribute('aria-label','Pause reference')
+        resume()
+        state('listen')
       }
       return
     }
     stop()
-    position = 0
-    if (same) return
-    if (!reference || (id === 'pair' && !take)) return
-    if (id !== 'mine') onListen()
+    if (same || !reference || (id === 'pair' && !take)) return
     let audio = {listen:reference,mine:take,context}[id]
     if (id === 'pair') {
       // One continuous file keeps the A/B replay within one user gesture on mobile.
@@ -72,25 +95,28 @@ export function createPlayer(onListen, onError) {
       audio.set(take,audio.length-take.length)
     }
     if (!audio) return
+    if (id !== 'mine') onListen()
     mode = id
     const blob = audio instanceof Blob ? audio : wav(audio,rate,{start:0,end:audio.length/rate})
-    const target = url = URL.createObjectURL(blob)
+    url = URL.createObjectURL(blob)
     player.src = url
     player.playbackRate = speed
     if (id === 'listen' && start) player.currentTime = start * audio.length/rate
-    player.play().then(() => {
-      if (url === target) animate()
-    }).catch(e => { if (url === target) failed(e) })
-    icon(id,id === 'listen' ? 'pause' : 'stop')
-    if (id === 'listen') $('listen').setAttribute('aria-label','Pause reference')
-    else $(id).lastChild.nodeValue = 'Stop'
+    state(id === 'pair' ? 'reference' : id)
+    resume()
   }
   function failed(error) {
-    if (error?.name === 'AbortError') return
+    const output = /sink|audio output/i.test(player.error?.message || '')
     stop()
-    onError('Playback failed. Try again or choose another clip.')
+    onError(output ? 'No audio output. Check your speakers or headphones and try again.'
+      : error?.name === 'NotAllowedError' ? 'Your browser paused playback. Tap the play button to listen.'
+      : 'Playback failed. Try again or choose another clip.')
   }
-  player.onended = stop
+  player.onended = () => {
+    if (!mode) return
+    if (mode !== 'mine') listened = true
+    stop()
+  }
   player.onerror = () => { if (mode && player.getAttribute('src')) failed() }
   for (const id of ['listen','mine','pair','context']) $(id).onclick = () => play(id)
   $('speed').onclick = () => {
@@ -112,10 +138,13 @@ export function createPlayer(onListen, onError) {
   return {
     stop,
     playReference:() => play('listen'),
-    setTake(samples) { take = samples },
+    setTake(samples) {
+      take = samples
+      if (!mode) state(null)
+    },
     setReference(samples, nearby) {
+      listened = false
       stop()
-      position = 0
       reference = samples
       context = nearby
       take = null

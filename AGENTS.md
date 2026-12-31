@@ -10,6 +10,18 @@ Use English for the repository, code, documentation and instructions. Keep the c
 - Run `python3 test/secure_worker.py` after building to exercise the exact Worker over HTTPS loopback with fresh downloads and real clipboard paste. Use Node 24+, Playwright, Linux Chromium, FFmpeg, OpenSSL and NSS certutil. Optional `--archive` requires the prepared readings. Add `--reading /absolute/path/to/03.mp3` to test both local edition matching and uncaptioned long audio with that chapter. This test uses a temporary browser home and trust store. If your environment requires an approved network CA, point `TEST_NETWORK_CA` at its PEM file. No system trust settings change.
 - The browser tests cover emulation. Check microphone policy, storage, worker loading, first use and cold/warm inference on the actual private deployment and a physical phone when available. Distinguish emulation and service-authenticated checks from visitor sign-in and hardware tests.
 
+### Phone checks
+
+Keep Listen, Record, Previous and Next in stable positions within thumb reach. Change emphasis with the task. Never start the microphone on playback completion. An explicit skip can play its destination. Use at least 48 CSS pixels for a touch target and keep the controls clear of device insets.
+
+- The browser suite hit-tests the controls, checks positions before and after feedback, exercises both stopping modes, and checks cancellation even when microphone access arrives late. The `pcm` case tests the audio worklet on the same Chromium fixture with MediaRecorder unavailable. The `touch` case covers browsing and import recovery.
+- Set `SCREEN_DIR` to a temporary directory **outside Git** for optional rendered screenshots of the speech fixtures. Check long phrases, highlighted differences, permission errors, larger text and short landscape screens. Keep test screenshots and recordings out of commits.
+- Optional cross-browser checks use `python3 test/stream.py webkit` or `python3 test/stream.py firefox` with the prepared build, `SPEECH_CACHE`, Playwright's browser and its system libraries. Firefox needs an audio output, which can be virtual. Set `TEST_BROWSER_BIN` only for a compatible alternate executable. These tests feed the first reviewed Swedish clip through a Web Audio MediaStream. They check the actual recording, playback and recognition paths. Chromium's separate fixture tests browser microphone permissions.
+
+The interaction draws on [Pixel Recorder](https://support.google.com/pixelphone/answer/16267367?hl=en) for deliberate capture, [Voice Memos](https://support.apple.com/en-gb/guide/iphone/iph4d2a39a3b/27/ios/27) for visible recording state, [Podcasts](https://support.apple.com/guide/iphone/play-podcasts-on-iphone-iph3a22707a5/ios) for reachable playback and queue access, and [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps) for target sizing.
+
+### Test cache
+
 The offline test cache holds unmodified `@huggingface/transformers` 3.8.1 runtime files under `node_modules/@huggingface/transformers/dist` and local weights under `models/onnx-community/kb-whisper-tiny-ONNX` and `models/Xenova/whisper-tiny`. Check the revisions and files in `app/checkpoint.mjs` and `hosting/worker.mjs`. When upgrading the runtime update the WASM cache name, size and integrity in `app/model.mjs`. Include the listed JSON files and each model's `onnx/` subdirectory. Swedish uses the q8 encoder with an fp16 merged decoder. The multilingual model uses q8 for both. Offline tests copy the UI to a temporary directory and point the same-origin adapter at those files. Keep models out of Git.
 
 ## Prepare optional collections
@@ -22,7 +34,7 @@ Use only the sources in [SOURCES.md](SOURCES.md) and keep the reviewed inputs ou
 
 ## Architecture and privacy
 
-Keep comparison, acoustics, clip selection and caption processing independent of the DOM. `app/speech.mjs` is the narrow worker adapter. Only local samples enter it. The portable app uses jsDelivr and Hugging Face for model software and weights. The hosted Worker serves a fixed list of dependency URLs under `/engine/` and a bounded public metadata adapter at `/meny`. Never add a general proxy, forward credentials or upload recordings. Generic episodes decode in browser memory. Large or unsupported files can exceed phone limits.
+Keep comparison, acoustics, clip selection and caption processing independent of the DOM. `app/speech.mjs` is the narrow worker adapter. Only local samples enter it. Capture uses MediaRecorder where available. The mono AudioWorklet fallback has a bounded in-memory buffer and uses the same recognizer. The portable app uses jsDelivr and Hugging Face for model software and weights. The hosted Worker serves a fixed list of dependency URLs under `/engine/` and a bounded public metadata adapter at `/meny`. Never add a general proxy, forward credentials or upload recordings. Generic episodes decode in browser memory. Large or unsupported files can exceed phone limits.
 
 Keep Site identity and hosting credentials outside this repository. Build and test the source separately from any private deployment. Preserve the owner's current access settings and a working rollback version. An explicit request to publish code does not authorize deployment, billing or integrations.
 

@@ -57,7 +57,7 @@ async function inference({id, audio, language, timestamps}) {
         device:'wasm',dtype:checkpoint.dtype,revision:localEngine ? 'main' : checkpoint.revision,
         progress_callback: e => {
           if (e.status === 'done' && e.file?.endsWith('.onnx') && shown > (language === 'sv' ? 66 : 40)) {
-            progress('Starting on-device recognition…')
+            progress('Starting feedback on this device…')
           }
           if (e.status !== 'progress' || !e.loaded) return
           files.set(e.file,e.loaded)

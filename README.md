@@ -1,6 +1,8 @@
 # ImiSpeech
 
-Practice a short stretch of spoken Swedish. Tap play, record one take and pause to finish. The same screen shows the words that came through, highlights differences and lets you hear both voices or try again. Recognition can mishear either voice. A transcript alone cannot assess pronunciation.
+Practice a short stretch of spoken Swedish. Tap **Listen**, then **Record** and say the line. Pause or tap **Stop** to finish. The bottom controls stay in place while the words appear.
+
+The screen highlights differences automatically. **Hear both** plays the reference followed by your take. **Try again** keeps the last result visible until new words arrive. **Prev** and **Next** play another clip when you choose. Recognition can mishear either voice. A transcript alone cannot assess pronunciation.
 
 ## Find speech
 
@@ -9,7 +11,7 @@ Practice a short stretch of spoken Swedish. Tap play, record one take and pause 
 - **Add audio** accepts a browser-readable HTTPS podcast page that advertises its RSS feed, the feed itself, a direct audio link or a local file you have permission to use. Timed captions take priority. Otherwise the app finds pauses, offers playable cuts and transcribes the selected clip on the device. It prepares up to two neighboring clips while you practice. Check the audio before practicing. Quiet edges alone cannot identify music, overlapping voices or sentence endings.
 - Meny i P1 links lead to publisher listening and titles when the catalog is accessible. ImiSpeech cannot import that audio. Other web pages without a supported feed, restricted downloads and incompatible files may also be unavailable.
 
-Your takes and imported files stay in browser memory and clear on reload. The browser can remember bookmarks for built-in clips. Opening links contacts the source. The first listen or automatic transcription downloads speech software and weights, about 100 MB for Swedish and 65 MB for other supported languages. Recognition works locally without a key. First use can be slower. Download failure leaves playback and a retry for the same take.
+Your takes and imported files stay in browser memory and clear on reload. The browser can remember bookmarks for built-in clips. Opening links contacts the source. The first listen or automatic transcription downloads speech software and weights, about 100 MB for Swedish and 65 MB for other supported languages. Recognition works locally without a key. You can record and replay while feedback loads. If the download fails, **Retry feedback** reuses the same take.
 
 ## Run locally
 

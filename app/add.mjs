@@ -8,20 +8,42 @@ const dialog = $('importer')
 const list = $('episodes')
 
 export function importer(hasFeed, stop, accept) {
-  let current, last
-  const status = text => { $('progress').textContent = text }
-  function busy(value) {
-    for (const id of ['download','fileChoice','url','locale','suggestions','episodes']) $(id).inert = value
-    $('cancel').hidden = !value
-    $('retryImport').hidden = true
-    $('progress').classList.remove('error')
+  let current, last, listTitle = ''
+
+  // Keep the source, episode choices and current clip intact until a new
+  // collection is actually usable. Cancel returns to the last choice.
+  function view(step,message = '',retryable = false) {
+    const source = step === 'source'
+    const busy = step === 'busy'
+    const failed = step === 'error'
+    dialog.dataset.step = step
+    $('addTitle').textContent = busy ? 'Preparing audio' : failed ? 'Couldn’t open audio'
+      : source ? 'Add audio' : 'Choose audio'
+    for (const id of ['linkForm','options','suggestions','rights']) $(id).hidden = !source
+    $('fileChoice').hidden = busy
+    $('another').hidden = source || busy
+    $('cancel').hidden = !busy
+    $('retryImport').hidden = !failed || !retryable
+    $('editLink').hidden = !failed || retryable || last !== $('url').value.trim()
+    $('progress').classList.toggle('error',failed)
+    $('progress').textContent = message
+    list.hidden = step !== 'episodes'
+    dialog.scrollTop = 0
   }
-  function cancel() {
+
+  function back() {
+    const showList = listTitle && dialog.dataset.step !== 'episodes'
     current?.abort()
     current = null
-    status('')
-    busy(false)
+    last = null
+    if (showList) view('episodes',listTitle)
+    else {
+      list.replaceChildren()
+      listTitle = ''
+      view('source')
+    }
   }
+
   function language() {
     try {
       const lang = new Intl.Locale($('locale').value.trim())
@@ -32,10 +54,10 @@ export function importer(hasFeed, stop, accept) {
       throw new ImportError('Choose a valid language, for example sv-SE.')
     }
   }
+
   function showEpisodes(items, message) {
     list.replaceChildren()
-    $('suggestions').hidden = true
-    status(message)
+    listTitle = message
     for (const item of items) {
       const restricted = item.restricted || broadcaster(new URL(item.audio))
       const entry = document.createElement(restricted ? 'a' : 'button')
@@ -56,59 +78,54 @@ export function importer(hasFeed, stop, accept) {
         entry.rel = 'noreferrer'
         entry.target = '_blank'
       } else entry.onclick = () => start(item)
+      entry.insertAdjacentHTML('beforeend',restricted
+        ? '<svg aria-hidden="true"><use href="#external"/></svg>'
+        : '<svg aria-hidden="true"><use href="#right"/></svg>')
       list.append(entry)
     }
-    $('importState').scrollIntoView({block:'nearest'})
+    view('episodes',message)
+    list.scrollTop = 0
   }
+
   async function start(source) {
-    cancel()
+    if (current) return
     stop()
+    document.activeElement?.blur()
     const job = current = new AbortController()
     const timer = setTimeout(() => job.abort(),typeof source === 'string' ? 45000 : 120000)
     const show = text => {
-      if (current !== job) return
-      status(text)
-      if (dialog.open) $('importState').scrollIntoView({block:'nearest'})
+      if (current === job) $('progress').textContent = text
     }
     last = source
-    busy(true)
+    view('busy','Opening audio…')
     try {
       let episode = source
       if (typeof source === 'string') {
-        list.replaceChildren()
         const result = await findEpisodes(source,job.signal,show)
         if (current !== job) return
         if (result.items) return showEpisodes(result.items,result.message)
         episode = result.episode
       }
       const pack = await importSpeech(episode,episode.chapter ? 'sv-SE' : language(),job.signal,show)
-      if (current !== job) return
+      if (current !== job || !dialog.open) return
       dialog.close()
       accept(pack)
     } catch (e) {
       if (current !== job) return
-      busy(false)
       const message = e instanceof ImportError ? e.message : job.signal.aborted
         ? 'This source took too long. Try again or choose a file.'
         : 'This browser could not reach the source. Check the link or choose a file.'
-      status(message)
-      $('progress').classList.add('error')
-      $('retryImport').hidden = false
-      $('importState').scrollIntoView({block:'nearest'})
+      view('error',message,!(e instanceof ImportError) || e.retryable)
     } finally {
       clearTimeout(timer)
-      if (current === job) {
-        current = null
-        if ($('retryImport').hidden) busy(false)
-      }
+      if (current === job) current = null
     }
   }
   function open() {
     $('sheet').close()
     stop()
+    view('source')
     dialog.showModal()
-    dialog.scrollTop = 0
-    dialog.querySelector('[data-close]').focus()
   }
   $('add').onclick = open
   $('stories').onclick = () => {
@@ -122,12 +139,6 @@ export function importer(hasFeed, stop, accept) {
     event.preventDefault()
     start($('url').value.trim())
   }
-  $('url').oninput = () => {
-    list.replaceChildren()
-    $('suggestions').hidden = false
-    busy(false)
-    status('')
-  }
   $('fileChoice').onclick = () => $('file').click()
   $('file').onchange = event => {
     const file = event.target.files[0]
@@ -135,15 +146,20 @@ export function importer(hasFeed, stop, accept) {
     event.target.value = ''
   }
   $('locale').onchange = () => {
-    try { language() } catch (e) { status(e.message) }
+    try { language(); view('source') } catch (e) { $('progress').textContent = e.message }
   }
-  $('cancel').onclick = cancel
+  $('another').onclick = $('cancel').onclick = back
   $('retryImport').onclick = () => start(last)
+  $('editLink').onclick = () => {
+    back()
+    $('url').focus()
+    $('url').select()
+  }
   dialog.onclose = () => {
-    cancel()
-    last = null
+    current?.abort()
+    current = last = null
+    listTitle = ''
     list.replaceChildren()
-    $('suggestions').hidden = false
     $('url').value = ''
   }
 }

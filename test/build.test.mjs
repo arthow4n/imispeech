@@ -23,7 +23,7 @@ test('the release Worker serves the intended UI and refuses unlisted files or up
     assert.equal((await request(path)).status,404,path)
   for (const path of ['/','/swedish.wav','/meny','/engine/transformers.min.js'])
     assert.equal((await request(path,'POST')).status,405)
-  for (const name of ['main','model','speech','import','player','library','add','credits']) {
+  for (const name of ['main','model','speech','import','capture','pcm','player','library','add','credits']) {
     const response = await request('/'+name+'.mjs')
     assert.equal(response.status,200)
     assert.match(response.headers.get('Content-Type'),/javascript/)

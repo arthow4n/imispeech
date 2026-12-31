@@ -6,9 +6,13 @@ const locale = 'sv-SE'
 const fallback = {title:'News in Swedish',id:'news',credit:'fleurs',url:'swedish.wav',
   clips:[{text:'USA:s president George W. Bush välkomnade beskedet.',start:0,end:5.76}]}
 
-export async function library(onChoose) {
+export async function library(onChoose,onBrowse) {
   let catalog = []
-  try { catalog = await (await fetch('library.json')).json() } catch { /* The bundled sample still works. */ }
+  try {
+    const signal = AbortSignal.timeout?.(12000)
+    const result = await (await fetch('library.json',{signal})).json()
+    if (Array.isArray(result)) catalog = result
+  } catch { /* A stalled or missing collection can still use the bundled sample. */ }
   const packs = [...catalog,fallback].map(pack => ({...pack,locale}))
   const saved = new Set()
   try {
@@ -25,6 +29,7 @@ export async function library(onChoose) {
   function move() {
     $('sheet').close()
     $(small.matches ? 'sheet' : 'wide').append($('library'))
+    $('browse').setAttribute('aria-haspopup',small.matches ? 'dialog' : 'listbox')
   }
   small.addEventListener('change',move)
   move()
@@ -98,6 +103,7 @@ export async function library(onChoose) {
     }
   }
   function open() {
+    onBrowse()
     select.value = active.id
     query.value = ''
     mode = 'all'
@@ -111,7 +117,7 @@ export async function library(onChoose) {
     const current = list.querySelector('[aria-pressed=true]')
     if (current) list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top
   }
-  $('browse').onclick = $('choose').onclick = open
+  $('browse').onclick = open
   $('closeLibrary').onclick = () => $('sheet').close()
   for (const button of $('filters').children) button.onclick = () => {
     mode = button.dataset.mode
@@ -139,8 +145,10 @@ export async function library(onChoose) {
     bookmark()
     draw()
   }
-  $('previous').onclick = () => onChoose(active,(index+active.clips.length-1)%active.clips.length)
-  $('following').onclick = () => onChoose(active,(index+1)%active.clips.length)
+  // A deliberate skip previews the requested clip. The end of playback
+  // always stays on that clip so the learner decides when to move on.
+  $('previous').onclick = () => onChoose(active,(index+active.clips.length-1)%active.clips.length,true)
+  $('following').onclick = () => onChoose(active,(index+1)%active.clips.length,true)
   options()
   return {
     initial:packs[0],

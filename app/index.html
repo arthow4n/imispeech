@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f3f7f5">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#103e3e">
   <meta name="referrer" content="no-referrer">
   <title>ImiSpeech · Listen and repeat</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
@@ -31,83 +31,90 @@
   <symbol id="bookIcon" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
   <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
   <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m11 5-7 7 7 7M5 12h15"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6m-9 3 9-9M10 5H5v14h14v-5"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 </svg>
-<header class="bar">
-  <div class="shell">
-    <h1><img src="mark.svg" width="34" height="34" alt="">ImiSpeech</h1>
-    <nav aria-label="Speech library">
-      <button id="browse" class="ghost"><svg><use href="#list"/></svg>Clips</button>
-      <button id="add" class="secondary"><svg><use href="#plus"/></svg>Add audio</button>
-    </nav>
-  </div>
-</header>
-
 <main class="shell">
   <section id="studio" aria-label="Practice">
-    <div class="heading">
-      <button id="choose" aria-haspopup="dialog"><span id="title">Swedish voices</span><svg><use href="#down"/></svg></button>
-      <span id="position"></span>
-      <button id="previous" class="icon" aria-label="Previous clip"><svg><use href="#prev"/></svg></button>
-      <button id="following" class="icon" aria-label="Next clip"><svg><use href="#next"/></svg></button>
-    </div>
-    <article class="studio">
+    <div id="transcripts">
       <section class="reference" aria-labelledby="refTitle">
-        <div class="row">
-          <h2 id="refTitle">Reference</h2><span id="refLength" class="meta"></span>
+        <header class="row">
+          <h1><img src="mark.svg" width="32" height="32" alt="">ImiSpeech</h1>
           <span class="spacer"></span>
           <button id="reveal" class="icon" aria-label="Hide words" aria-pressed="false"><svg><use href="#eye"/></svg></button>
           <button id="save" class="icon" aria-label="Save clip" aria-pressed="false"><svg><use href="#bookmark"/></svg></button>
-        </div>
+        </header>
         <div id="saveState" role="status"></div>
         <div class="textArea">
+          <div class="row">
+            <h2 id="refTitle">Reference</h2><span id="refLength" class="meta"></span>
+            <span class="spacer"></span>
+            <button id="source" title="About this clip" aria-haspopup="dialog"><span id="refStatus">Swedish</span><svg><use href="#info"/></svg></button>
+          </div>
           <p id="expected" dir="auto">Getting your first clip…</p>
           <button id="show" hidden>Show words</button>
           <button id="retryRef" class="retry" hidden>Retry reference</button>
         </div>
         <div class="player">
-          <button id="listen" disabled aria-label="Play reference"><svg><use href="#play"/></svg></button>
           <div class="wave">
             <svg id="bars" aria-hidden="true" viewBox="0 0 256 48" preserveAspectRatio="none"></svg>
             <input type="range" id="seek" aria-label="Reference position" min="0" max="1000" step="1" value="0">
           </div>
-          <button id="speed" aria-label="Change listening speed">1×</button>
-        </div>
-        <div class="sourceRow">
-          <button id="source" aria-haspopup="dialog"><span id="refStatus">Swedish</span><svg><use href="#info"/></svg></button>
           <button id="context" hidden><svg><use href="#play"/></svg>In context</button>
+          <button id="speed" aria-label="Listening speed 1 times. Tap to change.">1×</button>
         </div>
       </section>
-      <section class="voice" aria-labelledby="voiceTitle">
-        <div class="row">
-          <h2 id="voiceTitle">Your take</h2><span class="meta" id="takeLength"></span>
-          <span class="spacer"></span>
-          <button id="mine" class="ghost" hidden><svg><use href="#play"/></svg>Play mine</button>
+      <section class="voice" aria-label="Feedback">
+        <div id="prompt" hidden>
+          <h2 id="cue" aria-live="polite">Listen, then repeat</h2>
+          <p id="guide">Tap Record and say the line. Pause to finish.</p>
         </div>
-        <p id="heard" dir="auto" aria-live="polite" hidden></p>
-        <p id="observation" role="status" hidden></p>
-        <p id="timing" class="meta" hidden></p>
-        <p id="prompt">Listen, then say the same line. Recording stops when you pause.</p>
-        <p id="activity" role="status"></p>
+        <div id="result" hidden>
+          <div class="row">
+            <h2 id="voiceTitle">Your take</h2><span class="meta" id="takeLength"></span>
+          </div>
+          <p id="heard" dir="auto" aria-live="polite" hidden></p>
+          <p id="observation" role="status" hidden></p>
+          <p id="timing" class="meta" hidden></p>
+        </div>
+        <div id="activityRow">
+          <span id="level" hidden></span><span id="elapsed" hidden></span>
+          <p id="activity" role="status">Loading clips…</p>
+        </div>
+        <div id="errors" role="alert"></div>
         <p id="engine"></p>
         <progress id="engineProgress" aria-label="Loading speech recognition" hidden></progress>
-        <div id="errors" role="alert"></div>
         <div class="retryRow">
-          <button id="retryEngine" class="retry" hidden>Retry speech recognition</button>
-          <button id="retryTake" class="retry" hidden>Retry transcription</button>
+          <button id="retryEngine" class="retry" hidden>Retry loading feedback</button>
+          <button id="retryTake" class="retry" hidden>Retry feedback</button>
           <button id="restore" class="retry" hidden>Previous take</button>
         </div>
-        <div class="actions">
-          <button id="record" class="primary" disabled>
-            <svg><use href="#mic"/></svg><span id="recordLabel">Record my take</span>
-            <span id="level" hidden></span>
-          </button>
-          <button id="pair" class="secondary" hidden><svg><use href="#headphones"/></svg>Hear both</button>
+        <div class="privacy">
+          <svg aria-hidden="true"><use id="privacyIcon" href="#lock"/></svg><span id="privacyText">Audio stays here. First use loads about 100 MB.</span>
         </div>
-        <audio id="player" preload="auto"></audio>
       </section>
-    </article>
-    <div class="privacy">
-      <svg><use href="#lock"/></svg><span id="privacyText">First use loads about 100 MB for speech recognition. Recordings stay here.</span>
+    </div>
+    <div class="dock">
+      <div id="review" hidden>
+        <button id="mine" hidden><svg><use href="#play"/></svg>Play mine</button>
+        <button id="pair" hidden><svg><use href="#headphones"/></svg>Hear both</button>
+      </div>
+      <div class="transport">
+        <button id="previous" class="skip" aria-label="Play previous clip"><svg><use href="#prev"/></svg>Prev</button>
+        <button id="listen" disabled aria-label="Play reference" class="primary"><svg><use href="#play"/></svg><span id="listenLabel">Listen</span></button>
+        <button id="record" disabled><svg><use href="#mic"/></svg><span id="recordLabel">Record</span></button>
+        <button id="following" class="skip" aria-label="Play next clip"><svg><use href="#next"/></svg>Next</button>
+      </div>
+      <nav aria-label="Speech library">
+        <button id="browse" aria-haspopup="dialog">
+          <svg><use href="#list"/></svg>
+          <span class="collectionName"><span>Clips <span id="position">…</span></span><small id="title">Swedish voices</small></span>
+          <svg class="expand"><use href="#down"/></svg>
+        </button>
+        <button id="add" aria-haspopup="dialog"><svg><use href="#plus"/></svg>Add audio</button>
+      </nav>
+      <audio id="player" preload="auto"></audio>
     </div>
     <noscript>ImiSpeech needs JavaScript to play audio and record on this device.</noscript>
   </section>
@@ -116,7 +123,7 @@
       <div class="row libraryTitle">
         <h2>Clip library</h2>
         <span class="spacer"></span>
-        <button class="icon" id="closeLibrary" aria-label="Close library"><svg><use href="#close"/></svg></button>
+        <button autofocus class="icon" id="closeLibrary" aria-label="Close library"><svg><use href="#close"/></svg></button>
       </div>
       <div id="filters" class="row">
         <button aria-pressed="true" data-mode="all">Browse</button>
@@ -135,14 +142,23 @@
   </aside>
 </main>
 <dialog id="sheet" aria-label="Clip library"></dialog>
-<dialog id="importer" aria-labelledby="addTitle">
-  <div class="row dialogHeader"><h2 id="addTitle">Add audio</h2><span class="spacer"></span>
-    <button class="icon" data-close aria-label="Close import"><svg><use href="#close"/></svg></button>
+<dialog id="importer" data-step="source" aria-labelledby="addTitle">
+  <div class="row dialogHeader">
+    <button id="another" class="icon" aria-label="Back to audio sources" hidden><svg><use href="#back"/></svg></button>
+    <h2 id="addTitle">Add audio</h2><span class="spacer"></span>
+    <button autofocus class="icon" data-close aria-label="Close import"><svg><use href="#close"/></svg></button>
   </div>
   <div class="inner">
+    <div id="importState">
+      <p id="progress" role="status"></p>
+      <button id="cancel" class="retry" hidden>Cancel</button>
+      <button id="editLink" class="retry" hidden>Edit link</button>
+      <button id="retryImport" class="retry" hidden>Try again</button>
+    </div>
+    <div id="episodes" aria-label="Episodes"></div>
     <form id="linkForm" autocomplete="off">
       <label for="url">Podcast, book or audio link</label>
-      <div class="field"><input type="url" id="url" placeholder="Paste an HTTPS link" inputmode="url" autocorrect="off" spellcheck="false" required>
+      <div class="field"><input type="url" id="url" placeholder="Paste an HTTPS link" inputmode="url" enterkeyhint="go" autocorrect="off" spellcheck="false" required>
         <button class="primary" id="download" type="submit">Open</button>
       </div>
     </form>
@@ -160,21 +176,15 @@
       <p class="meta">Use a BCP 47 language tag. Other languages use multilingual Whisper.</p>
     </details>
     <div id="suggestions">
-      <button id="book" class="story"><svg><use href="#bookIcon"/></svg><span>Valda berättelser<small>Swedish stories read by Anna Sofia Andersson</small></span></button>
+      <button id="book" class="story"><svg><use href="#bookIcon"/></svg><span>Valda berättelser<small>Two stories read by Anna Sofia Andersson</small></span></button>
       <button id="feed" class="story" hidden><svg><use href="#list"/></svg><span>Swedish voices<small>Open the practice podcast</small></span></button>
     </div>
-    <p class="meta" id="rights">Use speech you have permission to practice with. Links contact the publisher. Files and recordings stay on this device.</p>
-    <div id="importState">
-      <p id="progress" role="status"></p>
-      <button id="cancel" class="retry" hidden>Cancel</button>
-      <button id="retryImport" class="retry" hidden>Try again</button>
-    </div>
-    <div id="episodes"></div>
+    <p class="meta" id="rights">Use speech you have permission to practice with. Links contact the publisher. Your files stay here.</p>
   </div>
 </dialog>
 <dialog id="credits" aria-labelledby="creditsTitle">
   <div class="row dialogHeader"><h2 id="creditsTitle">About this clip</h2><span class="spacer"></span>
-    <button class="icon" data-close aria-label="Close details"><svg><use href="#close"/></svg></button>
+    <button autofocus class="icon" data-close aria-label="Close details"><svg><use href="#close"/></svg></button>
   </div>
   <div class="inner"><div id="details"></div>
     <h3>What the comparison means</h3>
